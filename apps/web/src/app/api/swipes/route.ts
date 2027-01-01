@@ -1,201 +1,98 @@
-// apps/web/src/app/api/swipes/route.ts
-import { NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/server/db";
-import { getSessionUser } from "@/server/auth";
+import { requireUser } from "@/server/auth";
+import { ApiError, body, route } from "@/server/api";
+import { swipe } from "@/server/validation";
 
-type SwipeDirection = "left" | "right";
-type SwipeTargetType = "job" | "candidate";
+export const POST = route(async (req) => {
+  const input = await body(req, swipe);
+  const { targetType, targetId, direction } = input;
+  const onJob = targetType === "job";
+  const { id: userId } = await requireUser(onJob ? "candidate" : "employer");
 
-export async function POST(req: Request) {
-  const session = await getSessionUser();
-  if (!session) {
-    return NextResponse.json(
-      { ok: false, error: "Not authenticated" },
-      { status: 401 },
-    );
-  }
-
-  const userId = session.sub;
-
-  const body = (await req.json()) as {
-    targetType?: SwipeTargetType;
-    targetId?: string;
-    direction?: SwipeDirection;
-  };
-
-  const { targetType, targetId, direction } = body;
-
-  if (!targetType || !targetId || !direction) {
-    return NextResponse.json(
-      { ok: false, error: "Missing swipe parameters" },
-      { status: 400 },
-    );
-  }
-
-  if (direction !== "left" && direction !== "right") {
-    return NextResponse.json(
-      { ok: false, error: "Invalid direction" },
-      { status: 400 },
-    );
-  }
-
-  if (targetType !== "job" && targetType !== "candidate") {
-    return NextResponse.json(
-      { ok: false, error: "Invalid target type" },
-      { status: 400 },
-    );
-  }
-
-  try {
-    // 1) Save / update the swipe itself
-    const swipe = await prisma.swipe.upsert({
+  async function record(tx: Prisma.TransactionClient) {
+    const job = onJob
+      ? await tx.job.findFirst({
+          where: { id: targetId, isPublic: true, status: "open" },
+          select: { employerUserId: true },
+        })
+      : null;
+    if (onJob && !job)
+      throw new ApiError(409, "This job is no longer available.");
+    const employerId = job?.employerUserId ?? userId;
+    const candidateId = onJob ? userId : targetId;
+    if (employerId === candidateId)
+      throw new ApiError(400, "You cannot swipe on yourself.");
+    // Both directions lock the same candidate before saving. Under READ COMMITTED
+    // the second transaction then sees the first like, even on separate instances.
+    const [candidate] = await tx.$queryRaw<{ userId: string }[]>`
+      SELECT c."userId" FROM "CandidateProfile" c JOIN "User" u ON u.id = c."userId"
+      WHERE u.id = ${candidateId} AND c."openToWork" AND u."emailVerified"
+        AND u."profileMode" IN ('candidate','both') FOR UPDATE OF c`;
+    if (!candidate)
+      throw new ApiError(
+        409,
+        onJob
+          ? "Save a candidate profile open to work first."
+          : "This candidate is no longer available.",
+      );
+    const employer = await tx.user.findFirst({
       where: {
-        userId_targetType_targetId: {
-          userId,
-          targetType,
-          targetId,
-        },
+        id: employerId,
+        profileMode: { in: ["employer", "both"] },
+        emailVerified: true,
       },
-      update: {
-        direction,
-        createdAt: new Date(),
-      },
-      create: {
-        userId,
-        targetType,
-        targetId,
-        direction,
-      },
+      select: { id: true },
     });
+    if (!employer) throw new ApiError(409, "Employer unavailable.");
 
-    let matchCreated = false;
-    let matchId: string | null = null;
-    let conversationId: string | null = null;
-
-    // Only "right" swipes can create matches
-    if (swipe.direction === "right") {
-      // Candidate swiping on a Job
-      if (swipe.targetType === "job") {
-        const job = await prisma.job.findUnique({
-          where: { id: swipe.targetId },
-        });
-
-        if (job) {
-          // Has this employer already swiped right on this candidate?
-          const employerRightSwipe = await prisma.swipe.findFirst({
-            where: {
-              userId: job.employerUserId,
-              targetType: "candidate",
-              targetId: userId,
-              direction: "right",
-            },
-          });
-
-          if (employerRightSwipe) {
-            const match = await prisma.match.upsert({
-              where: {
-                candidateId_employerId_jobId: {
-                  candidateId: userId,
-                  employerId: job.employerUserId,
-                  jobId: job.id,
-                },
-              },
-              update: {},
-              create: {
-                candidateId: userId,
-                employerId: job.employerUserId,
-                jobId: job.id,
-              },
-            });
-
-            matchId = match.id;
-            matchCreated = true;
-
-            // Ensure a conversation exists
-            const convo = await prisma.conversation.upsert({
-              where: { matchId: match.id },
-              update: {},
-              create: { matchId: match.id },
-            });
-
-            conversationId = convo.id;
-          }
-        }
-      }
-
-      // Employer swiping on a Candidate
-      if (swipe.targetType === "candidate") {
-        const candidateId = swipe.targetId;
-
-        // All open jobs for this employer
-        const employerJobs = await prisma.job.findMany({
-          where: {
-            employerUserId: userId,
-            status: "open",
-          },
-          select: { id: true },
-        });
-
-        const employerJobIds = employerJobs.map((j) => j.id);
-
-        if (employerJobIds.length > 0) {
-          // Has the candidate swiped right on any of this employer's jobs?
-          const candidateRightSwipe = await prisma.swipe.findFirst({
-            where: {
-              userId: candidateId,
-              targetType: "job",
-              direction: "right",
-              targetId: { in: employerJobIds },
-            },
-            orderBy: { createdAt: "desc" },
-          });
-
-          if (candidateRightSwipe) {
-            const jobId = candidateRightSwipe.targetId;
-
-            const match = await prisma.match.upsert({
-              where: {
-                candidateId_employerId_jobId: {
-                  candidateId,
-                  employerId: userId,
-                  jobId,
-                },
-              },
-              update: {},
-              create: {
-                candidateId,
-                employerId: userId,
-                jobId,
-              },
-            });
-
-            matchId = match.id;
-            matchCreated = true;
-
-            const convo = await prisma.conversation.upsert({
-              where: { matchId: match.id },
-              update: {},
-              create: { matchId: match.id },
-            });
-
-            conversationId = convo.id;
-          }
-        }
-      }
-    }
-
-    return NextResponse.json({
-      ok: true,
-      swipe,
-      matchCreated,
-      matchId,
-      conversationId,
+    await tx.swipe.upsert({
+      where: { userId_targetType_targetId: { userId, targetType, targetId } },
+      create: { userId, ...input },
+      update: { direction },
     });
-  } catch (err) {
-    console.error("Error handling swipe:", err);
-    return NextResponse.json(
-      { ok: false, error: "Failed to record swipe" },
-      { status: 500 },
-    );
+    const none = { matchCreated: false, matchId: null, conversationId: null };
+    if (direction === "left") return none;
+    const liked = await tx.swipe.findFirst({
+      where: {
+        userId: employerId,
+        targetType: "candidate",
+        targetId: candidateId,
+        direction: "right",
+      },
+      select: { id: true },
+    });
+    if (!liked) return none;
+    // On an employer like, retain the most recently liked eligible job.
+    const [mutual] = await tx.$queryRaw<{ id: string }[]>`
+      SELECT j.id FROM "Job" j JOIN "Swipe" s ON s."targetId" = j.id
+      WHERE j."employerUserId" = ${employerId} AND j.status = 'open' AND j."isPublic"
+        AND s."userId" = ${candidateId} AND s."targetType" = 'job' AND s.direction = 'right'
+        ${onJob ? Prisma.sql`AND j.id = ${targetId}` : Prisma.empty}
+      ORDER BY s."createdAt" DESC, s.id DESC LIMIT 1 FOR SHARE OF j`;
+    if (!mutual) return none;
+    const key = { candidateId, employerId, jobId: mutual.id };
+    const inserted = await tx.match.createMany({
+      data: [key],
+      skipDuplicates: true,
+    });
+    const match = await tx.match.findUniqueOrThrow({
+      where: { candidateId_employerId_jobId: key },
+    });
+    const conversation = await tx.conversation.upsert({
+      where: { matchId: match.id },
+      update: {},
+      create: { matchId: match.id },
+    });
+    return {
+      matchCreated: inserted.count === 1,
+      matchId: match.id,
+      conversationId: conversation.id,
+    };
   }
-}
+
+  const result = await prisma.$transaction(record, {
+    isolationLevel: "ReadCommitted",
+  });
+  return Response.json({ ok: true, ...result });
+});

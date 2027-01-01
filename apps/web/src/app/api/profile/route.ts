@@ -1,9 +1,8 @@
 // apps/web/src/app/api/profile/route.ts
-import { NextResponse } from "next/server";
+import { body, route } from "@/server/api";
+import { profile } from "@/server/validation";
 import { prisma } from "@/server/db";
-import { getSessionUser } from "@/server/auth";
-
-type ProfileMode = "candidate" | "employer" | "both";
+import { requireUser } from "@/server/auth";
 
 type CandidateProfilePayload = {
   fullName: string;
@@ -65,163 +64,45 @@ function normalizeEmployer(
   };
 }
 
-// GET: load the logged-in user's profile (ignore ?userId=...)
-export async function GET() {
-  const session = await getSessionUser();
-  if (!session) {
-    return NextResponse.json(
-      { ok: false, error: "Not authenticated." },
-      { status: 401 },
-    );
-  }
+const include = { candidateProfile: true, employerProfile: true } as const;
 
-  try {
-    const user = await prisma.user.findUnique({
-      where: { id: session.sub },
-      include: {
-        candidateProfile: true,
-        employerProfile: true,
-      },
-    });
-
-    if (!user) {
-      return NextResponse.json({ ok: true, profile: null });
-    }
-
-    const profileMode = user.profileMode as ProfileMode;
-    const candidate = normalizeCandidate(user.candidateProfile);
-    const employer = normalizeEmployer(user.employerProfile);
-
-    return NextResponse.json({
-      ok: true,
-      profile: {
-        profileMode,
-        candidate,
-        employer,
-      },
-    });
-  } catch (err) {
-    console.error("Error loading profile:", err);
-    return NextResponse.json(
-      { ok: false, error: "Failed to load profile." },
-      { status: 500 },
-    );
-  }
-}
-
-// POST: save logged-in user's profile (ignore userId in body)
-export async function POST(request: Request) {
-  const session = await getSessionUser();
-  if (!session) {
-    return NextResponse.json(
-      { ok: false, error: "Not authenticated." },
-      { status: 401 },
-    );
-  }
-
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json(
-      { ok: false, error: "Invalid JSON body." },
-      { status: 400 },
-    );
-  }
-
-  const { profileMode, candidate, employer } = body as {
-    profileMode?: string;
-    candidate?: CandidateProfilePayload | null;
-    employer?: EmployerProfilePayload | null;
+function format(
+  user: import("@prisma/client").Prisma.UserGetPayload<{
+    include: typeof include;
+  }>,
+) {
+  return {
+    profileMode: user.profileMode,
+    candidate: normalizeCandidate(user.candidateProfile),
+    employer: normalizeEmployer(user.employerProfile),
   };
-
-  if (!profileMode) {
-    return NextResponse.json(
-      { ok: false, error: "profileMode is required." },
-      { status: 400 },
-    );
-  }
-
-  try {
-    const user = await prisma.user.findUnique({
-      where: { id: session.sub },
-    });
-
-    if (!user) {
-      return NextResponse.json(
-        { ok: false, error: "User not found." },
-        { status: 404 },
-      );
-    }
-
-    const mode = profileMode as ProfileMode;
-
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { profileMode: mode },
-    });
-
-    if (candidate) {
-      await prisma.candidateProfile.upsert({
-        where: { userId: user.id },
-        update: {
-          fullName: candidate.fullName || null,
-          headline: candidate.headline || null,
-          location: candidate.location || null,
-          interests: candidate.interests || null,
-          resumeUrl: candidate.resumeUrl || null,
-        },
-        create: {
-          userId: user.id,
-          fullName: candidate.fullName || null,
-          headline: candidate.headline || null,
-          location: candidate.location || null,
-          interests: candidate.interests || null,
-          resumeUrl: candidate.resumeUrl || null,
-        },
-      });
-    }
-
-    if (employer) {
-      await prisma.employerProfile.upsert({
-        where: { userId: user.id },
-        update: {
-          companyName: employer.companyName || null,
-          roleTitle: employer.roleTitle || null,
-          location: employer.location || null,
-          website: employer.website || null,
-          hiringFor: employer.hiringFor || null,
-        },
-        create: {
-          userId: user.id,
-          companyName: employer.companyName || null,
-          roleTitle: employer.roleTitle || null,
-          location: employer.location || null,
-          website: employer.website || null,
-          hiringFor: employer.hiringFor || null,
-        },
-      });
-    }
-
-    // normalize output again
-    const candidateOut = candidate ? normalizeCandidate(candidate) : null;
-    const employerOut = employer ? normalizeEmployer(employer) : null;
-
-    return NextResponse.json({
-      ok: true,
-      message: "Profile saved.",
-      profile: {
-        profileMode: mode,
-        candidate: candidateOut,
-        employer: employerOut,
-      },
-    });
-  } catch (err) {
-    console.error("Error saving profile:", err);
-    return NextResponse.json(
-      { ok: false, error: "Failed to save profile." },
-      { status: 500 },
-    );
-  }
 }
 
+export const GET = route(async () => {
+  const { id } = await requireUser();
+  const user = await prisma.user.findUniqueOrThrow({ where: { id }, include });
+  return Response.json({ ok: true, profile: format(user) });
+});
+
+export const POST = route(async (req) => {
+  const { id } = await requireUser();
+  const { profileMode, candidate, employer } = await body(req, profile);
+  const user = await prisma.user.update({
+    where: { id },
+    data: {
+      profileMode,
+      candidateProfile: candidate
+        ? { upsert: { create: candidate, update: candidate } }
+        : undefined,
+      employerProfile: employer
+        ? { upsert: { create: employer, update: employer } }
+        : undefined,
+    },
+    include,
+  });
+  return Response.json({
+    ok: true,
+    profile: format(user),
+    message: "Profile saved.",
+  });
+});

@@ -56,8 +56,7 @@ function ResetPasswordInner() {
       setPassword("");
       setConfirm("");
     } catch (err) {
-      console.error(err);
-      setError("Could not reset password. The link may be invalid or expired.");
+      setError(err instanceof Error ? err.message : "Could not reset password.");
     } finally {
       setSubmitting(false);
     }

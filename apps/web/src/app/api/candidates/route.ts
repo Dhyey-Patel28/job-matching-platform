@@ -1,69 +1,36 @@
-// apps/web/src/app/api/candidates/route.ts
-import { NextResponse } from "next/server";
+import { Prisma, type CandidateProfile } from "@prisma/client";
 import { prisma } from "@/server/db";
-import { getSessionUser } from "@/server/auth";
-import type { Candidate as CandidateCard } from "@/components/CandidateCard";
+import { requireUser } from "@/server/auth";
+import { page, paginate, route } from "@/server/api";
+import { limit as rateLimit } from "@/server/limits";
 
-export async function GET() {
-  const session = await getSessionUser();
-  if (!session) {
-    return NextResponse.json(
-      { ok: false, error: "Not authenticated" },
-      { status: 401 },
-    );
-  }
+type Card = Pick<
+  CandidateProfile,
+  "fullName" | "headline" | "location" | "interests"
+> & { id: string };
 
-  try {
-    // Check the current account in the DB rather than trusting the token,
-    // so deleted users and stale profile modes don't get access.
-    const user = await prisma.user.findUnique({
-      where: { id: session.sub },
-      select: { id: true, role: true, profileMode: true },
-    });
-
-    if (!user) {
-      return NextResponse.json(
-        { ok: false, error: "Not authenticated" },
-        { status: 401 },
-      );
-    }
-
-    // Only employer accounts browse candidates; candidate-only users get an
-    // empty deck so the rest of Discover keeps working.
-    const canBrowseCandidates =
-      user.role === "recruiter" || user.profileMode !== "candidate";
-    if (!canBrowseCandidates) {
-      return NextResponse.json({ candidates: [] });
-    }
-
-    // Only candidates who are open to work, never myself
-    const rows = await prisma.candidateProfile.findMany({
-      where: { openToWork: true, userId: { not: user.id } },
-      select: {
-        userId: true,
-        fullName: true,
-        headline: true,
-        location: true,
-        interests: true,
-      },
-      orderBy: { user: { createdAt: "desc" } },
-    });
-
-    // Return only what the candidate card renders; no email-derived names.
-    const candidates: CandidateCard[] = rows.map((row) => ({
-      id: row.userId,
-      name: row.fullName || "Candidate",
-      headline: row.headline ?? "",
-      location: row.location ?? "Location flexible",
-      interests: row.interests ?? undefined,
-    }));
-
-    return NextResponse.json({ candidates });
-  } catch (error) {
-    console.error("Error fetching candidates:", error);
-    return NextResponse.json(
-      { candidates: [], error: "Failed to load candidates" },
-      { status: 500 },
-    );
-  }
-}
+export const GET = route(async (req) => {
+  const { id } = await requireUser("employer");
+  const { cursor, limit } = page(req);
+  await rateLimit("candidate-browse", id, 30);
+  const rows = await prisma.$queryRaw<Card[]>`
+    SELECT u.id, c."fullName", c.headline, c.location, c.interests
+    FROM "CandidateProfile" c JOIN "User" u ON u.id = c."userId"
+    WHERE c."openToWork" AND u."profileMode" IN ('candidate','both')
+      AND u.id <> ${id} AND u."emailVerified"
+      AND NOT EXISTS (SELECT 1 FROM "Swipe" s WHERE s."userId" = ${id}
+        AND s."targetType" = 'candidate' AND s."targetId" = u.id)
+      ${cursor ? Prisma.sql`AND (u."createdAt",u.id) < (SELECT "createdAt",id FROM "User" WHERE id = ${cursor})` : Prisma.empty}
+    ORDER BY u."createdAt" DESC, u.id DESC LIMIT ${limit + 1}`;
+  const { items, nextCursor } = paginate(rows, limit);
+  return Response.json({
+    candidates: items.map((c) => ({
+      id: c.id,
+      name: c.fullName || "Candidate",
+      headline: c.headline || "",
+      location: c.location || "Location unspecified",
+      interests: c.interests || undefined,
+    })),
+    nextCursor,
+  });
+});

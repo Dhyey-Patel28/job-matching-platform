@@ -1,375 +1,202 @@
-// apps/web/src/components/DiscoverView.tsx
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
-import SwipeDeck, { type SwipeDirection } from "@/components/SwipeDeck";
-import JobCard, { type Job } from "@/components/JobCard";
-import CandidateCard, { type Candidate } from "@/components/CandidateCard";
-import { sampleJobs } from "@/data/sample";
+import { useEffect, useState } from "react";
+import SwipeDeck, { type SwipeDirection } from "./SwipeDeck";
+import JobCard, { type Job } from "./JobCard";
+import CandidateCard, { type Candidate } from "./CandidateCard";
+import ChatDock from "./ChatDock";
 
-type Role = "candidate" | "recruiter";
-type ProfileMode = "candidate" | "employer" | "both";
+type Tab = "jobs" | "candidates";
 
-function EndOfDeck({
-  total,
-  liked,
-  noped,
+function Deck({
+  tab,
+  onMatch,
 }: {
-  total: number;
-  liked: number;
-  noped: number;
+  tab: Tab;
+  onMatch: (match: string) => void;
 }) {
-  const rate = total ? Math.round((liked / total) * 100) : 0;
+  const [items, setItems] = useState<(Job | Candidate)[]>([]);
+  const [cursor, setCursor] = useState("");
+  const [next, setNext] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError("");
+    async function load() {
+      const params = cursor ? "?cursor=" + encodeURIComponent(cursor) : "";
+      const res = await fetch("/api/" + tab + params);
+      const data = await res.json();
+      if (!res.ok || !Array.isArray(data[tab]))
+        throw new Error(data.error || "Could not load " + tab);
+      if (active) {
+        setItems(data[tab]);
+        setNext(data.nextCursor);
+      }
+    }
+    load()
+      .catch((err) => {
+        if (active)
+          setError(
+            err instanceof Error ? err.message : "Could not load cards.",
+          );
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [tab, cursor, retry]);
+
+  async function save(direction: SwipeDirection, item: Job | Candidate) {
+    const response = await fetch("/api/swipes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        targetType: tab === "jobs" ? "job" : "candidate",
+        targetId: item.id,
+        direction,
+      }),
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data?.ok)
+      throw new Error(data?.error || "Could not save swipe.");
+    // A retry after a lost response can return the match created by the first request.
+    if (data.matchId && (data.matchCreated || data.conversationId)) onMatch(data.matchId);
+  }
+
+  if (loading)
+    return (
+      <p role="status" className="text-white">
+        Loading {tab}…
+      </p>
+    );
+  if (error)
+    return (
+      <p role="alert" className="rounded-xl bg-white p-4 text-gray-900">
+        {error}{" "}
+        <button className="underline" onClick={() => setRetry((n) => n + 1)}>
+          Try again
+        </button>
+      </p>
+    );
   return (
-    <div className="grid h-full place-items-center">
-      <div className="mx-auto rounded-2xl border bg-white/90 p-8 text-center shadow-sm">
-        <div className="mb-3 text-xs font-semibold uppercase tracking-wide text-gray-500">
-          You&apos;re all caught up
+    <SwipeDeck
+      key={cursor}
+      items={items}
+      onSwipe={save}
+      width="min(100%, 60ch)"
+      showButtons
+      emptyState={
+        <div className="grid h-full place-content-center gap-4 text-gray-900">
+          {next ? (
+            <button
+              className="rounded-lg bg-slate-900 p-3 text-white"
+              onClick={() => setCursor(next)}
+            >
+              More {tab}
+            </button>
+          ) : (
+            <p>No new {tab} right now. Check back later.</p>
+          )}
         </div>
-        <p className="text-sm text-gray-700">
-          You&apos;ve reviewed{" "}
-          <span className="font-semibold">
-            {total} profile{total === 1 ? "" : "s"}
-          </span>
-          .
-        </p>
-        <p className="mt-1 text-sm text-gray-600">
-          Saved{" "}
-          <span className="font-semibold text-emerald-600">{liked}</span>, passed
-          on{" "}
-          <span className="font-semibold text-rose-500">{noped}</span>.
-        </p>
-        {total > 0 && (
-          <p className="mt-3 text-xs text-gray-500">
-            That&apos;s a{" "}
-            <span className="font-semibold text-gray-700">{rate}%</span> save
-            rate.
-          </p>
-        )}
-      </div>
-    </div>
+      }
+      renderItem={(item) =>
+        "title" in item ? (
+          <JobCard job={item} />
+        ) : (
+          <CandidateCard candidate={item} />
+        )
+      }
+    />
   );
 }
 
 export default function DiscoverView({
-  userRole,
   profileMode,
   onLogout,
   onEditProfile,
 }: {
-  userRole: Role | null;
-  profileMode: ProfileMode;
+  profileMode: "candidate" | "employer" | "both";
   onLogout: () => void;
   onEditProfile: () => void;
 }) {
-  const [tab, setTab] = useState<"jobs" | "candidates">(
+  const [tab, setTab] = useState<Tab>(
     profileMode === "employer" ? "candidates" : "jobs",
   );
-  const [lastAction, setLastAction] = useState<string | null>(null);
-
-  const [jobs, setJobs] = useState<Job[] | null>(null);
-  const [candidates, setCandidates] = useState<Candidate[] | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  // Which decks are allowed for this profile mode?
-  const allowedTabs = useMemo<("jobs" | "candidates")[]>(() => {
-    if (!userRole) return ["jobs", "candidates"];
-
-    if (profileMode === "both") return ["jobs", "candidates"];
-    if (userRole === "candidate") return ["jobs"];
-    return ["candidates"];
-  }, [userRole, profileMode]);
-
-  // Keep tab in sync with allowedTabs when profileMode / userRole changes
-  useEffect(() => {
-    if (!allowedTabs.includes(tab)) {
-      setTab(allowedTabs[0]);
-    }
-  }, [allowedTabs, tab]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function load() {
-      try {
-        const [jobsRes, candRes] = await Promise.all([
-          fetch("/api/jobs"),
-          fetch("/api/candidates"),
-        ]);
-
-        if (!jobsRes.ok) {
-          throw new Error("Failed to fetch data");
-        }
-
-        const jobsJson = await jobsRes.json();
-        // Candidates require an employer session; a failure here should
-        // only empty the candidate deck, not replace real jobs.
-        const candJson = candRes.ok ? await candRes.json() : { candidates: [] };
-
-        if (cancelled) return;
-
-        setJobs(
-          Array.isArray(jobsJson.jobs) && jobsJson.jobs.length
-            ? (jobsJson.jobs as Job[])
-            : sampleJobs,
-        );
-        setCandidates(
-          Array.isArray(candJson.candidates) && candJson.candidates.length
-            ? (candJson.candidates as Candidate[])
-            : [],
-        );
-      } catch (err) {
-        console.error("Falling back to sample data:", err);
-        if (cancelled) return;
-        setJobs(sampleJobs);
-        setCandidates([]);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-
-    load();
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  // per-deck stats
-  const [jobStats, setJobStats] = useState({ liked: 0, noped: 0 });
-  const [candidateStats, setCandidateStats] = useState({ liked: 0, noped: 0 });
-
-  const onSwipeJob = (dir: SwipeDirection, item: Job) => {
-    setLastAction(
-      `${dir === "right" ? "Saved" : "Dismissed"}: ${item.title}`,
-    );
-    setJobStats((s) => ({
-      liked: s.liked + (dir === "right" ? 1 : 0),
-      noped: s.noped + (dir === "left" ? 1 : 0),
-    }));
-
-    // fire-and-forget – don't block UI on this
-    fetch("/api/swipes", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        targetType: "job",
-        targetId: item.id,
-        direction: dir === "right" ? "right" : "left",
-      }),
-    }).catch((err) => {
-      console.error("Failed to record job swipe:", err);
-    });
-  };
-
-  const onSwipeCandidate = (dir: SwipeDirection, item: Candidate) => {
-    setLastAction(
-      `${dir === "right" ? "Saved" : "Dismissed"}: ${item.name}`,
-    );
-    setCandidateStats((s) => ({
-      liked: s.liked + (dir === "right" ? 1 : 0),
-      noped: s.noped + (dir === "left" ? 1 : 0),
-    }));
-
-    fetch("/api/swipes", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        targetType: "candidate",
-        targetId: item.id,
-        direction: dir === "right" ? "right" : "left",
-      }),
-    }).catch((err) => {
-      console.error("Failed to record candidate swipe:", err);
-    });
-  };
-
-  const jobEmpty = (
-    <EndOfDeck
-      total={jobStats.liked + jobStats.noped}
-      liked={jobStats.liked}
-      noped={jobStats.noped}
-    />
-  );
-
-  const candidateEmpty = (
-    <EndOfDeck
-      total={candidateStats.liked + candidateStats.noped}
-      liked={candidateStats.liked}
-      noped={candidateStats.noped}
-    />
-  );
-  
-  const [activeThread, setActiveThread] = useState<{
-    id: string;
-    candidateId: string;
-    employerId: string;
-  } | null>(null);
-
-  // when a match happens:
-  async function handleMatch(candidateUserId: string, employerUserId: string) {
-    const res = await fetch("/api/chat/thread", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        candidateId: candidateUserId,
-        employerId: employerUserId,
-      }),
-    });
-
-    const data = await res.json();
-    if (res.ok && data.ok && data.thread) {
-      setActiveThread(data.thread);
-      // optionally also show your "It's a match!" overlay here
-    }
-  }
-
-  const showingJobs = tab === "jobs";
+  const [match, setMatch] = useState<string | null>(null);
+  const [chat, setChat] = useState<string | null>(null);
 
   return (
-    <div className="mx-auto grid h-[100dvh] max-w-6xl grid-rows-[auto_1fr_auto] gap-3 overflow-visible px-4 py-4">
-      {/* Header row */}
-      <header className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2">
-        {/* Left: logo + label */}
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500 text-sm font-semibold text-white shadow-sm">
-            JP
-          </div>
-          <div className="hidden text-xs text-white/80 sm:block">
-            <div className="font-semibold tracking-wide">Job Playground</div>
-            <div className="text-[11px] text-white/60">
-              Lightweight swiping for jobs & talent
-            </div>
-          </div>
-        </div>
-
-        {/* Center: role-aware context / tabs */}
-        <div className="justify-self-center">
-          {allowedTabs.length === 2 ? (
-            <div className="inline-flex overflow-hidden rounded-full border border-white/30 bg-white/10 p-1 shadow-sm backdrop-blur">
-              <button
-                type="button"
-                onClick={() => setTab("jobs")}
-                className={[
-                  "rounded-lg px-4 py-2 text-sm transition",
-                  tab === "jobs"
-                    ? "bg-white text-gray-900"
-                    : "text-white hover:bg-white/10",
-                ].join(" ")}
-                aria-pressed={tab === "jobs"}
-              >
-                Candidates: Jobs
-              </button>
-              <button
-                type="button"
-                onClick={() => setTab("candidates")}
-                className={[
-                  "rounded-lg px-4 py-2 text-sm transition",
-                  tab === "candidates"
-                    ? "bg-white text-gray-900"
-                    : "text-white hover:bg-white/10",
-                ].join(" ")}
-                aria-pressed={tab === "candidates"}
-              >
-                Recruiters: Candidates
-              </button>
-            </div>
-          ) : (
-            <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-white/90 backdrop-blur">
-              {profileMode === "candidate"
-                ? "Discovering jobs tailored to you"
-                : profileMode === "employer"
-                ? "Discovering candidates tailored to you"
-                : "Discovering jobs and candidates"}
-            </span>
-          )}
-        </div>
-
-        {/* Right: user chip + nav + logout */}
-        <div className="flex items-center justify-end gap-2">
-          {userRole && (
-            <span className="rounded-full border border-white/20 px-3 py-1 text-xs font-medium text-white/90 backdrop-blur">
-              Signed in as{" "}
-              <strong className="ml-1 capitalize">{userRole}</strong>
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={onEditProfile}
-            className="rounded-full border border-white/40 px-3 py-1 text-xs font-medium text-white/90 hover:bg-white/10"
-          >
-            Edit profile
-          </button>
-          <button
-            type="button"
-            onClick={onLogout}
-            className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-gray-900 shadow-sm hover:bg-gray-100"
-          >
-            Logout
-          </button>
-        </div>
-      </header>
-
-      {/* Row 2: deck */}
-      <div className="flex items-start justify-center overflow-visible pt-2 md:pt-4">
-        {loading ? (
-          <div className="py-16 text-sm text-white/80">Loading matches…</div>
-        ) : showingJobs ? (
-          <SwipeDeck<Job>
-            items={jobs ?? sampleJobs}
-            onSwipe={onSwipeJob}
-            width="clamp(36ch, 42vw, 60ch)"
-            controlsInside
-            showButtons={false}
-            progressVariant="chip"
-            emptyState={jobEmpty}
-            renderItem={(job) => <JobCard job={job} />}
-          />
+    <div className="mx-auto grid h-[100dvh] max-w-6xl grid-rows-[auto_1fr_auto] gap-3 px-4 py-4">
+      <header className="flex flex-wrap items-center justify-center gap-3 text-sm text-white">
+        {profileMode === "both" ? (
+          (["jobs", "candidates"] as const).map((t) => (
+            <button
+              key={t}
+              className="rounded-full px-3 py-2 capitalize aria-pressed:bg-white aria-pressed:text-slate-950"
+              aria-pressed={tab === t}
+              onClick={() => setTab(t)}
+            >
+              {t}
+            </button>
+          ))
         ) : (
-          <SwipeDeck<Candidate>
-            items={candidates ?? []}
-            onSwipe={onSwipeCandidate}
-            width="clamp(36ch, 42vw, 60ch)"
-            controlsInside
-            showButtons={false}
-            progressVariant="chip"
-            emptyState={candidateEmpty}
-            renderItem={(candidate) => (
-              <CandidateCard candidate={candidate} />
-            )}
-          />
+          <span>Discover {tab}</span>
         )}
+        <button
+          className="rounded-full border px-3 py-2"
+          onClick={onEditProfile}
+        >
+          Edit profile
+        </button>
+        <ChatDock initialMatchId={chat} onClose={() => setChat(null)} />
+        <button
+          className="rounded-full bg-white px-3 py-2 text-gray-900"
+          onClick={onLogout}
+        >
+          Logout
+        </button>
+      </header>
+      <div className="flex min-h-0 items-start justify-center pt-2">
+        <Deck key={tab} tab={tab} onMatch={setMatch} />
       </div>
-
-      {/* Row 3: status bar */}
-      <footer className="flex items-center justify-between gap-3 text-xs text-white/70">
-        <div className="flex items-center gap-2">
-          <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-white/10 text-[11px]">
-            ℹ️
-          </span>
-          <span className="hidden sm:inline">
-            {lastAction
-              ? lastAction
-              : showingJobs
-              ? "Swipe right to save jobs, left to pass."
-              : "Swipe right to save candidates, left to pass."}
-          </span>
-        </div>
-        <div className="flex items-center gap-3 text-[11px]">
-          <span>
-            Jobs – saved{" "}
-            <span className="font-semibold text-emerald-300">
-              {jobStats.liked}
-            </span>
-          </span>
-          <span>
-            Candidates – saved{" "}
-            <span className="font-semibold text-sky-300">
-              {candidateStats.liked}
-            </span>
-          </span>
-        </div>
+      <footer className="text-center text-sm text-white">
+        Swipe right to like or left to pass.
       </footer>
+      {match && (
+        <dialog
+          aria-labelledby="match-title"
+          ref={(node) => {
+            if (node && !node.open) node.showModal();
+          }}
+          onCancel={() => setMatch(null)}
+          className="m-auto rounded-3xl bg-white p-8 text-center text-slate-950 backdrop:bg-slate-950/60"
+        >
+          <h2 id="match-title" className="text-2xl font-bold">
+            It’s a match!
+          </h2>
+          <p className="my-3">
+            You both liked each other. Start a conversation.
+          </p>
+          <button
+            className="rounded-xl bg-slate-900 px-4 py-3 text-white"
+            onClick={() => {
+              setChat(match);
+              setMatch(null);
+            }}
+          >
+            Open chat
+          </button>
+          <button className="ml-3 p-3" onClick={() => setMatch(null)}>
+            Keep swiping
+          </button>
+        </dialog>
+      )}
     </div>
   );
 }

@@ -8,7 +8,7 @@ type WithId = { id: string };
 type SwipeDeckProps<T extends WithId> = {
   items: T[];
   renderItem: (item: T) => React.ReactNode;
-  onSwipe?: (dir: SwipeDirection, item: T) => void;
+  onSwipe?: (dir: SwipeDirection, item: T) => Promise<void>;
   height?: string | number;
   width?: string | number;
   thresholdPct?: number;
@@ -36,6 +36,7 @@ export default function SwipeDeck<T extends WithId>({
   showButtons = false,
   progressVariant = 'chip',
 }: SwipeDeckProps<T>) {
+  const [failure, setFailure] = useState<{dir: SwipeDirection; message: string} | null>(null);
   const [index, setIndex] = useState(0);
   const [dx, setDx] = useState(0);
   const [dy, setDy] = useState(0);
@@ -72,10 +73,20 @@ export default function SwipeDeck<T extends WithId>({
   }, []);
 
   const commitSwipe = useCallback(
-    (dir: SwipeDirection) => {
-      if (index >= items.length) return;
+    async (dir: SwipeDirection) => {
+      if (animating || index >= items.length) return;
       const item = items[index];
       setAnimating(dir);
+      setFailure(null);
+      try {
+        await onSwipe?.(dir, item);
+      } catch (err) {
+        setAnimating(null);
+        setDx(0);
+        setDy(0);
+        setFailure({dir, message: err instanceof Error ? err.message : "Could not save swipe."});
+        return;
+      }
 
       const el = topEl.current;
       const offX = (dir === 'right' ? 1 : -1) * (window.innerWidth + 240);
@@ -90,13 +101,12 @@ export default function SwipeDeck<T extends WithId>({
         setDx(0);
         setDy(0);
         setIndex((i) => i + 1);
-        onSwipe?.(dir, item);
-        setToast(dir === 'right' ? 'Saved' : 'Dismissed');
+        setToast(dir === 'right' ? 'Liked' : 'Passed');
         vibrate(15);
         window.setTimeout(() => setToast(null), 1100);
       }, 300);
     },
-    [dy, index, items, onSwipe, vibrate]
+    [animating, dy, index, items, onSwipe, vibrate]
   );
 
   const topEl = useRef<HTMLDivElement | null>(null);
@@ -126,6 +136,7 @@ export default function SwipeDeck<T extends WithId>({
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (animating) return;
     startedOnInteractive.current = isInteractive(e.target);
+    if (startedOnInteractive.current) return;
     dragArmed.current = false;
     startX.current = e.clientX;
     startY.current = e.clientY;
@@ -162,7 +173,7 @@ export default function SwipeDeck<T extends WithId>({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (animating) return;
+      if (animating || e.repeat || isInteractive(e.target) || document.querySelector("dialog[open], [aria-modal=true]")) return;
       const k = e.key.toLowerCase();
       if (k === 'arrowleft' || k === 'a') commitSwipe('left');
       if (k === 'arrowright' || k === 'd') commitSwipe('right');
@@ -232,6 +243,7 @@ export default function SwipeDeck<T extends WithId>({
             ? { ...topCardStyle }
             : { transform: `translateY(${y}px) scale(${scale})` };
           const style: React.CSSProperties = {
+            touchAction: "pan-y",
             ...baseStyle,
             zIndex: 100 - i,
             cursor: isTop ? (dragging ? 'grabbing' : 'grab') : 'default',
@@ -247,7 +259,7 @@ export default function SwipeDeck<T extends WithId>({
               onPointerDown={isTop ? onPointerDown : undefined}
               onPointerMove={isTop ? onPointerMove : undefined}
               onPointerUp={isTop ? onPointerUp : undefined}
-              onPointerCancel={isTop ? onPointerUp : undefined}
+              onPointerCancel={isTop ? () => {setDragging(false); snapBack();} : undefined}
               role={isTop ? 'group' : undefined}
               aria-roledescription={isTop ? 'Tinder-like swipable card' : undefined}
             >
@@ -275,6 +287,11 @@ export default function SwipeDeck<T extends WithId>({
           );
         })}
       </div>
+
+      {failure && <div role="alert" className="absolute bottom-4 inset-x-2 z-[220] rounded-xl bg-slate-900 p-4 text-sm text-white">
+        {failure.message} <button type="button" className="underline" onClick={() => commitSwipe(failure.dir)}>Retry</button>
+        <button type="button" className="ml-3 underline" onClick={() => location.reload()}>Reload deck</button>
+      </div>}
 
       {/* Toast — never blocks clicks */}
       <div

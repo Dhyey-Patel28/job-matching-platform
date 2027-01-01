@@ -9,14 +9,12 @@ export default function ForgotPasswordPage() {
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [resetUrl, setResetUrl] = useState<string | null>(null); // dev-only
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setSubmitting(true);
     setMessage(null);
     setError(null);
-    setResetUrl(null);
 
     try {
       const res = await fetch("/api/auth/forgot-password", {
@@ -35,12 +33,8 @@ export default function ForgotPasswordPage() {
         "If an account exists for that email, you'll receive a reset link shortly.",
       );
 
-      if (data.resetUrl) {
-        setResetUrl(data.resetUrl as string);
-      }
     } catch (err) {
-      console.error(err);
-      setError("Could not process request. Please try again.");
+      setError(err instanceof Error ? err.message : "Could not process request. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -99,17 +93,6 @@ export default function ForgotPasswordPage() {
                 </p>
               )}
 
-              {resetUrl && (
-                <p className="text-[11px] text-white/80">
-                  Dev-only reset link:{" "}
-                  <Link
-                    href={resetUrl}
-                    className="font-medium text-white underline"
-                  >
-                    {resetUrl}
-                  </Link>
-                </p>
-              )}
 
               <button
                 type="submit"
