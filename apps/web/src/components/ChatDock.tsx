@@ -11,8 +11,6 @@ type MatchSummary = {
   job: { id: string; title: string };
   otherUser: {
     id: string;
-    email: string;
-    role: "candidate" | "recruiter";
     name: string;
   };
   conversationId: string | null;
@@ -46,6 +44,7 @@ type MessagesResponse = {
   conversationId: string;
   matchId: string;
   messages: ChatMessage[];
+  nextCursor: string | null;
 };
 
 // Turn URLs into clickable links
@@ -54,8 +53,7 @@ function renderMessageBody(text: string) {
   const parts = text.split(urlPattern);
 
   return parts.map((part, idx) => {
-    const isUrl =
-      part.startsWith("http://") || part.startsWith("https://");
+    const isUrl = part.startsWith("http://") || part.startsWith("https://");
 
     if (isUrl) {
       return (
@@ -75,7 +73,16 @@ function renderMessageBody(text: string) {
   });
 }
 
-export default function ChatDock() {
+export default function ChatDock({
+  initialMatchId,
+  onClose,
+}: {
+  initialMatchId?: string | null;
+  onClose?: () => void;
+}) {
+  const [invite, setInvite] = useState(false);
+  const [older, setOlder] = useState<string | null>(null);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const [open, setOpen] = useState(false);
   const [loadingMatches, setLoadingMatches] = useState(false);
   const [matches, setMatches] = useState<MatchSummary[]>([]);
@@ -85,8 +92,9 @@ export default function ChatDock() {
   } | null>(null);
 
   const [activeMatchId, setActiveMatchId] = useState<string | null>(null);
-  const [activeConversationId, setActiveConversationId] =
-    useState<string | null>(null);
+  const [activeConversationId, setActiveConversationId] = useState<
+    string | null
+  >(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [sendText, setSendText] = useState("");
@@ -119,15 +127,15 @@ export default function ChatDock() {
   };
 
   // Load match list
-  const loadMatches = async () => {
+  const loadMatches = async (selectId?: string) => {
     try {
       setLoadingMatches(true);
       setError(null);
 
       const res = await fetch("/api/matches");
-      const data = (await res.json().catch(() => null)) as
-        | MatchesResponse
-        | null;
+      const data = (await res
+        .json()
+        .catch(() => null)) as MatchesResponse | null;
 
       if (!res.ok || !data?.ok) {
         throw new Error(data?.error ?? "Failed to load matches");
@@ -136,11 +144,15 @@ export default function ChatDock() {
       setMatches(data.matches);
       setSummary(data.summary);
 
+      if (selectId) {
+        const selected = data.matches.find((m) => m.id === selectId);
+        if (selected) await loadMessagesForMatch(selected);
+        return;
+      }
+
       // Keep existing active match if still present
       if (activeMatchId) {
-        const stillExists = data.matches.some(
-          (m) => m.id === activeMatchId,
-        );
+        const stillExists = data.matches.some((m) => m.id === activeMatchId);
         if (!stillExists) {
           setActiveMatchId(null);
           setActiveConversationId(null);
@@ -162,6 +174,11 @@ export default function ChatDock() {
     if (!match) return;
     try {
       setLoadingMessages(true);
+      setActiveConversationId(null);
+      setActiveMatchId(null);
+      setInvite(false);
+      setSendText("");
+      setOlder(null);
       setError(null);
 
       const params = new URLSearchParams();
@@ -172,9 +189,9 @@ export default function ChatDock() {
       }
 
       const res = await fetch(`/api/messages?${params.toString()}`);
-      const data = (await res.json().catch(() => null)) as
-        | MessagesResponse
-        | null;
+      const data = (await res
+        .json()
+        .catch(() => null)) as MessagesResponse | null;
 
       if (!res.ok || !data?.ok) {
         throw new Error(data?.error ?? "Failed to load messages");
@@ -183,6 +200,7 @@ export default function ChatDock() {
       setActiveMatchId(match.id);
       setActiveConversationId(data.conversationId);
       setMessages(data.messages);
+      setOlder(data.nextCursor);
       // Scroll to bottom on first load
       setTimeout(scrollMessagesToBottom, 0);
     } catch (err) {
@@ -194,9 +212,8 @@ export default function ChatDock() {
     }
   };
 
-  const handleSend = async () => {
-    const text = sendText.trim();
-    if (!text || !activeMatchId) return;
+  const handleSend = async (invitation?: { when: string; link: string }) => {
+    if (sending || (!invitation && !sendText.trim()) || !activeMatchId) return;
 
     setSending(true);
     setError(null);
@@ -206,22 +223,28 @@ export default function ChatDock() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          conversationId: activeConversationId,
+          conversationId: activeConversationId ?? undefined,
           matchId: activeMatchId,
-          message: text,
+          ...(invitation
+            ? { invite: invitation }
+            : { message: sendText.trim() }),
         }),
       });
 
-      const data = (await res.json().catch(() => null)) as
-        | {
-            ok?: boolean;
-            message?: ChatMessage;
-            error?: string;
-            conversationId?: string;
-          }
-        | null;
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        message?: ChatMessage;
+        error?: string;
+        conversationId?: string;
+      } | null;
 
-      if (!res.ok || !data || !data.ok || !data.message || !data.conversationId) {
+      if (
+        !res.ok ||
+        !data ||
+        !data.ok ||
+        !data.message ||
+        !data.conversationId
+      ) {
         throw new Error(data?.error ?? "Failed to send message");
       }
 
@@ -229,8 +252,11 @@ export default function ChatDock() {
       const newConversationId = data.conversationId;
 
       setActiveConversationId(newConversationId);
-      setMessages((prev) => [...prev, newMessage]);
-      setSendText("");
+      setMessages((prev) =>
+        prev.some((m) => m.id === newMessage.id) ? prev : [...prev, newMessage],
+      );
+      if (invitation) setInvite(false);
+      else setSendText("");
 
       // After sending, refresh matches so unread counts stay correct
       void loadMatches();
@@ -239,95 +265,75 @@ export default function ChatDock() {
       setTimeout(scrollMessagesToBottom, 0);
     } catch (err) {
       console.error("Error sending message:", err);
-      setError("Could not send message. Please try again.");
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not send message. Please try again.",
+      );
     } finally {
       setSending(false);
     }
   };
 
-  const handleInterviewInvite = async () => {
-    if (!activeMatchId) return;
-
-    const when = window.prompt(
-      "When would you like to meet? (e.g. Fri 3–3:30 PM ET)",
-    );
-    if (!when) return;
-
-    const link =
-      window.prompt("Paste your Zoom/Meet/Teams link (optional):")
-        ?.trim() ?? "";
-
-    const inviteText = link
-      ? `Interview invite: ${when}\nMeeting link: ${link}`
-      : `Interview invite: ${when}`;
-
-    setSendText(inviteText);
-    await handleSend();
-  };
-
-  // Initial load
-  useEffect(() => {
-    void loadMatches();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Refresh when opening the dock
-  useEffect(() => {
-    if (open) {
-      void loadMatches();
+  async function loadOlder() {
+    if (!older || !activeConversationId) return;
+    setLoadingOlder(true);
+    try {
+      const params = new URLSearchParams({
+        conversationId: activeConversationId,
+        cursor: older,
+      });
+      const res = await fetch("/api/messages?" + params);
+      const data: MessagesResponse = await res.json();
+      if (!res.ok || !data.ok) throw new Error();
+      setMessages((prev) => [...data.messages, ...prev]);
+      setOlder(data.nextCursor);
+    } catch {
+      setError("Unable to load earlier messages. Please retry.");
+    } finally {
+      setLoadingOlder(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }
 
-  // Auto-scroll to bottom when messages change
   useEffect(() => {
-    if (!open || !activeMatchId) return;
-    scrollMessagesToBottom();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [messages.length]);
+    if (initialMatchId) setOpen(true);
+  }, [initialMatchId]);
 
-  // POLLING: keep messages live while popup is open and a conversation is active
+  useEffect(() => {
+    void loadMatches(open ? (initialMatchId ?? undefined) : undefined);
+    // Refresh on opening, including when a new match was created in Discover.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialMatchId]);
+
   useEffect(() => {
     if (!open || !activeConversationId) return;
-
+    const controller = new AbortController();
     const intervalId = window.setInterval(async () => {
+      if (document.hidden) return;
       try {
-        const params = new URLSearchParams();
-        params.set("conversationId", activeConversationId);
-
-        const res = await fetch(`/api/messages?${params.toString()}`);
-        const data = (await res.json().catch(() => null)) as
-          | MessagesResponse
-          | null;
-
-        if (!res.ok || !data?.ok) {
-          return;
-        }
-
-        setMessages((prev) => {
-          const prevLen = prev.length;
-          const nextLen = data.messages.length;
-          const prevLast = prevLen > 0 ? prev[prevLen - 1] : undefined;
-          const nextLast =
-            nextLen > 0 ? data.messages[nextLen - 1] : undefined;
-
-          if (
-            prevLen === nextLen &&
-            prevLast &&
-            nextLast &&
-            prevLast.id === nextLast.id
-          ) {
-            return prev; // no change
-          }
-
-          return data.messages;
+        const params = new URLSearchParams({
+          conversationId: activeConversationId,
         });
-      } catch (err) {
-        console.error("Error polling messages:", err);
+        const res = await fetch("/api/messages?" + params, {
+          signal: controller.signal,
+        });
+        const data: MessagesResponse = await res.json();
+        if (!res.ok || !data.ok || controller.signal.aborted) return;
+        setMessages((prev) => {
+          const seen = new Set(prev.map((message) => message.id));
+          const fresh = data.messages.filter(
+            (message) => !seen.has(message.id),
+          );
+          return fresh.length ? [...prev, ...fresh] : prev;
+        });
+      } catch {
+        if (!controller.signal.aborted) setError("Unable to refresh messages.");
       }
-    }, 4000); // 4s or even 10s polling
-
-    return () => window.clearInterval(intervalId);
+    }, 4000);
+    return () => {
+      controller.abort();
+      window.clearInterval(intervalId);
+    };
   }, [open, activeConversationId]);
 
   return (
@@ -349,7 +355,12 @@ export default function ChatDock() {
 
       {/* Full-screen overlay + centered modal */}
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Messages"
+          className="fixed inset-0 z-[400] flex items-center justify-center bg-black/30"
+        >
           <div className="flex w-full max-w-[520px] max-h-[80vh] flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl ring-1 ring-black/5">
             {/* Header */}
             <div className="flex items-center justify-between border-b border-gray-100 px-4 py-2.5">
@@ -367,7 +378,10 @@ export default function ChatDock() {
               </div>
               <button
                 type="button"
-                onClick={() => setOpen(false)}
+                onClick={() => {
+                  setOpen(false);
+                  onClose?.();
+                }}
                 className="rounded-full p-1 text-[10px] text-gray-500 hover:bg-gray-100"
               >
                 ✕
@@ -409,6 +423,7 @@ export default function ChatDock() {
                       <button
                         key={m.id}
                         type="button"
+                        disabled={sending || loadingMessages || loadingOlder}
                         onClick={() => loadMessagesForMatch(m)}
                         className={[
                           "relative inline-flex min-w-[140px] flex-col items-start rounded-xl border px-2 py-1.5 text-left",
@@ -445,7 +460,7 @@ export default function ChatDock() {
               </div>
 
               {/* Messages area */}
-              <div className="flex flex-1 flex-col">
+              <div className="flex min-h-0 flex-1 flex-col">
                 {/* Fixed-height scrollable messages list */}
                 <div className="flex-1 overflow-y-auto px-4 py-3 max-h-[52vh]">
                   {error && (
@@ -454,6 +469,16 @@ export default function ChatDock() {
                     </p>
                   )}
 
+                  {older && (
+                    <button
+                      type="button"
+                      className="p-2 text-xs text-gray-900 underline"
+                      disabled={loadingOlder}
+                      onClick={loadOlder}
+                    >
+                      Earlier messages
+                    </button>
+                  )}
                   {loadingMessages && (
                     <p className="text-[11px] text-gray-500">
                       Loading messages…
@@ -477,9 +502,7 @@ export default function ChatDock() {
                           key={msg.id}
                           className={[
                             "mb-1.5 flex",
-                            isFromOther
-                              ? "justify-start"
-                              : "justify-end",
+                            isFromOther ? "justify-start" : "justify-end",
                           ].join(" ")}
                         >
                           <div
@@ -496,9 +519,7 @@ export default function ChatDock() {
                             <p
                               className={[
                                 "mt-0.5 text-[9px]",
-                                isFromOther
-                                  ? "text-gray-500"
-                                  : "text-white/70",
+                                isFromOther ? "text-gray-500" : "text-white/70",
                               ].join(" ")}
                             >
                               {new Date(msg.createdAt).toLocaleString(
@@ -525,13 +546,60 @@ export default function ChatDock() {
                     <div className="border-t border-gray-100 px-4 py-2">
                       <button
                         type="button"
-                        onClick={handleInterviewInvite}
+                        onClick={() => setInvite((v) => !v)}
                         disabled={sending}
                         className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-50 px-3 py-1.5 text-[10px] font-medium text-emerald-700 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60"
                       >
-                        <span>📅</span>
-                        <span>Send interview invite</span>
+                        <span aria-hidden="true">📅</span>
+                        <span>
+                          {invite ? "Cancel invite" : "Send interview invite"}
+                        </span>
                       </button>
+                      {invite && (
+                        <form
+                          className="mt-2 grid gap-2 text-sm text-slate-950"
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            const form = new FormData(e.currentTarget);
+                            const when = String(form.get("when")).trim();
+                            const link = String(form.get("link")).trim();
+                            if (!when)
+                              return setError("Enter a time and time zone.");
+                            if (link && !/^https?:\/\//i.test(link))
+                              return setError(
+                                "Use an http or https meeting link.",
+                              );
+                            void handleSend({ when, link });
+                          }}
+                        >
+                          <label>
+                            Time and time zone
+                            <input
+                              className="block w-full rounded border p-2"
+                              name="when"
+                              required
+                              maxLength={160}
+                              placeholder="Friday at 3 PM ET"
+                            />
+                          </label>
+                          <label>
+                            Meeting link (optional)
+                            <input
+                              className="block w-full rounded border p-2"
+                              name="link"
+                              type="url"
+                              maxLength={2048}
+                              pattern="https?://.+"
+                            />
+                          </label>
+                          <button
+                            disabled={sending}
+                            className="rounded-lg bg-slate-900 p-2 text-white"
+                          >
+                            Send invitation
+                          </button>
+                        </form>
+                      )}
                     </div>
                     <form
                       className="flex items-center gap-2 border-t border-gray-100 px-4 py-2"
@@ -541,7 +609,9 @@ export default function ChatDock() {
                       }}
                     >
                       <input
+                        disabled={sending}
                         type="text"
+                        maxLength={4000}
                         value={sendText}
                         onChange={(e) => setSendText(e.target.value)}
                         placeholder="Type a message…"

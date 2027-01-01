@@ -4,7 +4,6 @@
 import { useEffect, useState } from "react";
 import ChatDock from "./ChatDock";
 
-type Role = "candidate" | "recruiter";
 type ProfileMode = "candidate" | "employer" | "both";
 
 type CandidateProfile = {
@@ -36,21 +35,21 @@ type EmployerJob = {
 
 export default function ProfileView({
   userId,
-  userRole,
-  profileMode,
+  profileMode: savedMode,
   onProfileModeChange,
   onBackToDiscover,
   onLogout,
   emailVerified,
 }: {
   userId: string;
-  userRole: Role;
   profileMode: ProfileMode;
   onProfileModeChange: (mode: ProfileMode) => void;
   onBackToDiscover: () => void;
   onLogout: () => void;
   emailVerified?: boolean | null;
 }) {
+  const [profileMode, setProfileMode] = useState(savedMode);
+  const [jobsCursor, setJobsCursor] = useState<string | null>(null);
   const [candidate, setCandidate] = useState<CandidateProfile>({
     fullName: "",
     headline: "",
@@ -129,11 +128,8 @@ export default function ProfileView({
           setEmployer(data.profile.employer);
         }
 
-        // Keep profileMode in sync with DB the first time we load
-        if (
-          data.profile?.profileMode &&
-          data.profile.profileMode !== profileMode
-        ) {
+        if (data.profile?.profileMode) {
+          setProfileMode(data.profile.profileMode);
           onProfileModeChange(data.profile.profileMode);
         }
       } catch (err) {
@@ -147,7 +143,7 @@ export default function ProfileView({
     return () => {
       cancelled = true;
     };
-  }, [userId, profileMode, onProfileModeChange]);
+  }, [userId, onProfileModeChange]);
 
   // Keep activePanel in sync when you go to a single side
   useEffect(() => {
@@ -159,8 +155,7 @@ export default function ProfileView({
     const hasCandidate = profileMode === "candidate" || profileMode === "both";
     const hasEmployer = profileMode === "employer" || profileMode === "both";
 
-    const isRecruiter = userRole === "recruiter";
-    const canManageJobs = isRecruiter && hasEmployer;
+    const canManageJobs = hasEmployer && savedMode !== "candidate";
 
   const isCandidateVisible =
     hasCandidate && (profileMode !== "both" || activePanel === "candidate");
@@ -188,6 +183,7 @@ export default function ProfileView({
               ok?: boolean;
               error?: string;
               jobs?: EmployerJob[];
+              nextCursor?: string | null;
             }
           | null;
 
@@ -200,6 +196,7 @@ export default function ProfileView({
         }
 
         setJobs(data.jobs);
+        setJobsCursor(data.nextCursor ?? null);
       } catch (err) {
         if (!cancelled) {
           console.error("Error loading jobs in client:", err);
@@ -235,12 +232,12 @@ export default function ProfileView({
       return;
     }
     if (profileMode === "employer") {
-      onProfileModeChange("both");
+      setProfileMode("both");
       setActivePanel("candidate");
       return;
     }
     // profileMode === "both"
-    onProfileModeChange("employer");
+    setProfileMode("employer");
     setActivePanel("employer");
   };
 
@@ -250,12 +247,12 @@ export default function ProfileView({
       return;
     }
     if (profileMode === "candidate") {
-      onProfileModeChange("both");
+      setProfileMode("both");
       setActivePanel("employer");
       return;
     }
     // profileMode === "both"
-    onProfileModeChange("candidate");
+    setProfileMode("candidate");
     setActivePanel("candidate");
   };
 
@@ -414,11 +411,12 @@ export default function ProfileView({
         throw new Error(data?.error ?? "Failed to save profile.");
       }
 
+      onProfileModeChange(profileMode);
       setSavedMessage(data.message ?? "Profile saved to database.");
       window.setTimeout(() => setSavedMessage(null), 2000);
     } catch (err) {
       console.error(err);
-      setErrorMessage("Could not save profile. Please try again.");
+      setErrorMessage(err instanceof Error ? err.message : "Could not save profile.");
     } finally {
       setSaving(false);
     }
@@ -461,7 +459,7 @@ export default function ProfileView({
           )}
           <span className="rounded-full border border-white/30 bg-white/10 px-3 py-1 text-xs font-medium text-white/90 backdrop-blur">
             Signed in as{" "}
-            <strong className="ml-1 capitalize">{userRole}</strong>
+            <strong className="ml-1 capitalize">{profileMode}</strong>
           </span>
 
           {/* NEW: chat dock */}
@@ -904,6 +902,19 @@ export default function ProfileView({
                         </div>
                       </li>
                     ))}
+                    {jobsCursor && <li><button type="button" className="p-2 text-sm text-gray-900 underline" disabled={jobsLoading}
+                      onClick={async () => {
+                        setJobsLoading(true);
+                        try {
+                          const response = await fetch("/api/my-jobs?cursor=" + encodeURIComponent(jobsCursor));
+                          const data = await response.json();
+                          if (!response.ok) throw new Error();
+                          setJobs(old => [...old, ...data.jobs]);
+                          setJobsCursor(data.nextCursor);
+                        } catch {
+                          setErrorMessage("Could not load more jobs. Please retry.");
+                        } finally {setJobsLoading(false);}
+                      }}>Load more jobs</button></li>}
                   </ul>
                 ) : (
                   <div className="mt-3 flex items-center justify-between rounded-xl border border-dashed border-gray-300 bg-white px-3 py-3 text-[11px]">

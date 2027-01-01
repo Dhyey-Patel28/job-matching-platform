@@ -4,15 +4,12 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 
-type Role = "candidate" | "recruiter";
 type ProfileMode = "candidate" | "employer" | "both";
 
 type LoginSuccess = {
   ok: true;
   user: {
     id: string;
-    email: string;
-    role: Role;
     profileMode: ProfileMode;
     emailVerified?: boolean;
   };
@@ -31,7 +28,7 @@ export default function LoginPage({
   onShowRegister,
 }: {
   onLogin: (
-    user: { id: string; role: Role; profileMode: ProfileMode },
+    user: { id: string; profileMode: ProfileMode; emailVerified?: boolean },
     remember: boolean,
   ) => void;
   onShowRegister?: () => void;
@@ -90,15 +87,11 @@ export default function LoginPage({
       setError(null);
       setEmail("");
       setPassword("");
-      window.localStorage.setItem(
-        "jmp:demo:remember-email",
-        remember ? email : "",
-      );
 
       onLogin(
         {
           id: data.user.id,
-          role: data.user.role,
+          emailVerified: data.user.emailVerified,
           profileMode: data.user.profileMode,
         },
         remember,
@@ -216,6 +209,9 @@ export default function LoginPage({
             </p>
           )}
         </form>
+        <Link className="mt-3 block text-center text-sm text-white underline" href="/verify-email">
+          Resend verification email
+        </Link>
       </div>
     </div>
   );

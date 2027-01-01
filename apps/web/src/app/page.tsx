@@ -1,7 +1,7 @@
 // src/app/page.tsx
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import AppBackground from "@/components/AppBackground";
 import Splash from "@/components/Splash";
 import LandingHero from "@/components/LandingHero";
@@ -10,13 +10,11 @@ import DiscoverView from "@/components/DiscoverView";
 import RegisterCard from "@/components/RegisterCard";
 import ProfileView from "@/components/ProfileView";
 
-type Role = "candidate" | "recruiter";
 type ProfileMode = "candidate" | "employer" | "both";
 type View = "landing" | "login" | "register" | "profile" | "discover";
 
 type LoginUser = {
   id: string;
-  role: Role;
   profileMode: ProfileMode;
   emailVerified?: boolean;
 };
@@ -25,7 +23,6 @@ export default function AppPage() {
   // Auth state
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
-  const [userRole, setUserRole] = useState<Role | null>(null);
   const [profileMode, setProfileMode] = useState<ProfileMode>("candidate");
   const [emailVerified, setEmailVerified] = useState<boolean | undefined>(undefined);
 
@@ -50,36 +47,30 @@ export default function AppPage() {
   // Persisted login (when Remember me was checked)
   useEffect(() => {
     const remembered = localStorage.getItem("isAuthenticated");
-    const role = localStorage.getItem("role") as Role | null;
     const storedMode = localStorage.getItem("profileMode") as
       | ProfileMode
       | null;
     const storedId = localStorage.getItem("userId");
 
-    if (remembered === "true" && role && storedId) {
+    if (remembered === "true" && storedMode && storedId) {
       setIsLoggedIn(true);
       setUserId(storedId);
-      setUserRole(role);
-      setProfileMode(
-        storedMode ?? (role === "candidate" ? "candidate" : "employer"),
-      );
+      setProfileMode(storedMode);
       // Returning visitors go straight to discovery
       setView("discover");
     } else {
       setIsLoggedIn(false);
       setUserId(null);
-      setUserRole(null);
       setView("landing");
     }
     setLoading(false);
   }, []);
 
   const handleLogin = (user: LoginUser, remember: boolean) => {
-    const { id, role, profileMode, emailVerified: verifiedFlag } = user;
+    const { id, profileMode, emailVerified: verifiedFlag } = user;
 
     // Persist basic auth info
     localStorage.setItem("userId", id);
-    localStorage.setItem("role", role);
     localStorage.setItem("profileMode", profileMode);
     if (remember) {
       localStorage.setItem("isAuthenticated", "true");
@@ -88,7 +79,6 @@ export default function AppPage() {
     }
 
     setUserId(id);
-    setUserRole(role);
     setProfileMode(profileMode);
     setEmailVerified(
       typeof verifiedFlag === "boolean" ? verifiedFlag : undefined,
@@ -98,10 +88,10 @@ export default function AppPage() {
     setView("profile");
   };
 
-  const handleProfileModeChange = (mode: ProfileMode) => {
+  const handleProfileModeChange = useCallback((mode: ProfileMode) => {
     setProfileMode(mode);
     localStorage.setItem("profileMode", mode);
-  };
+  }, []);
 
   const handleLogout = async () => {
     try {
@@ -115,7 +105,6 @@ export default function AppPage() {
     localStorage.removeItem("isAuthenticated");
     setIsLoggedIn(false);
     setUserId(null);
-    setUserRole(null);
     setEmailVerified(undefined);
     setView("landing");
 
@@ -166,11 +155,10 @@ export default function AppPage() {
         </div>
       )}
 
-      {view === "profile" && userRole && userId && (
+      {view === "profile" && userId && (
         <div className="grid min-h-screen place-items-center px-4">
           <ProfileView
             userId={userId}
-            userRole={userRole}
             profileMode={profileMode}
             onProfileModeChange={handleProfileModeChange}
             onBackToDiscover={() => setView("discover")}
@@ -180,9 +168,8 @@ export default function AppPage() {
         </div>
       )}
 
-      {view === "discover" && userId && userRole && (
+      {view === "discover" && userId && (
         <DiscoverView
-          userRole={userRole}
           profileMode={profileMode}
           onLogout={handleLogout}
           onEditProfile={() => setView("profile")}

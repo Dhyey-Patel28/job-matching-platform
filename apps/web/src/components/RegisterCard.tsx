@@ -9,7 +9,6 @@ type RegisterResponse =
   | {
       ok: true;
       message?: string;
-      verifyUrl?: string;
     }
   | {
       ok?: false;
@@ -231,6 +230,9 @@ export default function RegisterCard({ onBack }: { onBack: () => void }) {
             </span>
           </div>
         </form>
+        <Link className="mt-3 block text-center text-sm text-white underline" href="/verify-email">
+          Resend verification email
+        </Link>
       </div>
     </div>
   );

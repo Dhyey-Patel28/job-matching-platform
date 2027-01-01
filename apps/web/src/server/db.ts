@@ -6,14 +6,7 @@ declare global {
 }
 
 // Prevent creating multiple clients in dev (Next hot reload)
-export const prisma =
-  global.prisma ??
-  new PrismaClient({
-    log:
-      process.env.NODE_ENV === "development"
-        ? ["query", "error", "warn"]
-        : ["error"],
-  });
+export const prisma = global.prisma ?? new PrismaClient({ log: [] });
 
 if (process.env.NODE_ENV !== "production") {
   global.prisma = prisma;

@@ -57,6 +57,7 @@ model User {
 
   // NEW
   emailVerified Boolean     @default(false)
+  sessionVersion Int        @default(0)
 
   candidateProfile    CandidateProfile?
   employerProfile     EmployerProfile?
@@ -136,6 +137,10 @@ model Job {
   updatedAt      DateTime   @updatedAt
 
   matches        Match[]
+
+  @@index([employerUserId, createdAt, id])
+
+  @@index([status, isPublic, createdAt, id])
 }
 
 model Match {
@@ -153,6 +158,8 @@ model Match {
   conversations Conversation[]
 
   @@unique([candidateId, employerId, jobId])
+
+  @@index([employerId])
 }
 
 model Conversation {
@@ -174,6 +181,8 @@ model Message {
 
   conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   sender         User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt, id])
 }
 
 model PasswordResetToken {
@@ -184,6 +193,8 @@ model PasswordResetToken {
   used      Boolean  @default(false)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 // --- Original swipe model (unchanged semantics) ---
@@ -199,4 +210,14 @@ model Swipe {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, targetType, targetId])
+
+  @@index([targetType, targetId])
+}
+
+model RateLimit {
+  key       String   @id
+  count     Int
+  expiresAt DateTime
+
+  @@index([expiresAt])
 }
