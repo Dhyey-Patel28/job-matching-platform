@@ -1,10 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { APP_NAME } from "@/lib/brand";
+import skyTall from "./sky-tall.webp";
+import skyWide from "./sky-wide.webp";
+import { startStreet } from "./start";
 import type { Street } from "./street";
 
-const LAST = 3;
+const LAST = 6;
 
 const Start = () => (
   <div className="mt-6 flex flex-wrap justify-center gap-3">
@@ -13,10 +17,11 @@ const Start = () => (
   </div>
 );
 
-/** The opening of the landing page. Scrolling moves a camera through one street; the words are normal page text. */
+/** The opening of the landing page. Scrolling moves a camera from the sky down through one street; the words are normal page text. */
 export default function Film() {
   const root = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const [resets, setResets] = useState(0);
 
   useEffect(() => {
     const el = root.current;
@@ -85,17 +90,24 @@ export default function Film() {
       wake();
     });
 
-    void document.fonts.ready
-      .then(() => import("./street"))
-      .then(({ buildStreet }) => {
-        if (gone) return;
-        street = buildStreet(surface);
-        street.draw(goal(), 0, 0);
-        surface.dataset.ready = "";
-        wake();
-      })
-      // Without 3D graphics the painted sky and the words still tell the story.
-      .catch(() => {});
+    // Sleep or a driver update can wipe the graphics card. Show the painted sky, then build the scene again.
+    let again: ReturnType<typeof setTimeout> | undefined;
+    const wiped = () => {
+      delete surface.dataset.ready;
+      if (!gone && resets < 3) again = setTimeout(() => setResets(resets + 1), 1200);
+    };
+    surface.addEventListener("webglcontextlost", wiped);
+
+    // The page is complete before this starts: the picture of the sky is replaced by the live scene when it is ready.
+    // Without 3D graphics the picture and the words still tell the story.
+    void startStreet(surface, () => gone).then((built) => {
+      if (gone) built?.dispose();
+      if (gone || !built) return;
+      street = built;
+      street.draw(goal(), 0, 0);
+      surface.dataset.ready = "";
+      wake();
+    });
     resize.observe(surface);
     seen.observe(el);
     window.addEventListener("scroll", wake, { passive: true });
@@ -104,6 +116,8 @@ export default function Film() {
     wake();
     return () => {
       gone = true;
+      clearTimeout(again);
+      surface.removeEventListener("webglcontextlost", wiped);
       cancelAnimationFrame(frame);
       resize.disconnect();
       seen.disconnect();
@@ -112,28 +126,44 @@ export default function Film() {
       document.removeEventListener("visibilitychange", wake);
       street?.dispose();
     };
-  }, []);
+  }, [resets]);
 
   return (
     <section ref={root} aria-label="How it works" className="film">
       <div className="film-stage">
-        <canvas ref={canvas} aria-hidden="true" className="film-canvas" />
+        <picture>
+          <source media="(max-aspect-ratio: 85/100)" srcSet={skyTall.src} />
+          <img src={skyWide.src} alt="" fetchPriority="high" className="film-sky" />
+        </picture>
+        <canvas key={resets} ref={canvas} aria-hidden="true" className="film-canvas" />
         <div data-scene-at="0" className="film-words film-open">
           <h1 className="type-film text-[clamp(2.75rem,min(8.2vw,13svh),7.5rem)]">Only talk when you both want to.</h1>
-          <p className="film-line">A job app where nobody can message you until you’ve each said yes.</p>
+          <p className="film-line">{APP_NAME} is a job app that works by matching. You like a job, the employer likes you, and only then can either of you send a message.</p>
           <Start />
         </div>
-        <div data-scene-at="1" className="film-words film-left">
-          <h2 className="type-film text-[clamp(2.5rem,min(6vw,11svh),5.75rem)]">You like a job.</h2>
-          <p className="film-line">See one at a time. Say yes or pass. Nobody is told when you pass.</p>
+        <div data-scene-at="1" className="film-words film-open">
+          <h2 className="type-film text-[clamp(2.5rem,min(6.6vw,12svh),6.25rem)]">First, make a profile.</h2>
+          <p className="film-line">Say what you do, where you are and what you’re good at. Employers read this instead of an application. If you’re the one hiring, you post a job.</p>
         </div>
-        <div data-scene-at="2" className="film-words film-right">
-          <h2 className="type-film text-[clamp(2.5rem,min(6vw,11svh),5.75rem)]">They like you back.</h2>
-          <p className="film-line">Employers look through people the same way, one at a time.</p>
+        <div data-scene-at="2" className="film-words film-open">
+          <h2 className="type-film text-[clamp(2.5rem,min(6.6vw,12svh),6.25rem)]">Then see jobs, one at a time.</h2>
+          <p className="film-line">You get one job on the screen and decide yes or no before the next. Employers go through people’s profiles the same way.</p>
         </div>
-        <div data-scene-at="3" className="film-words film-open">
+        <div data-scene-at="3" className="film-words film-left">
+          <h2 className="type-film text-[clamp(2.5rem,min(6vw,11svh),5.75rem)]">You find one you like.</h2>
+          <p className="film-line">Say yes, and that’s all you do. There’s no form and no cover letter. If a job isn’t for you, pass, and nobody finds out.</p>
+        </div>
+        <div data-scene-at="4" className="film-words film-right">
+          <h2 className="type-film text-[clamp(2.5rem,min(6vw,11svh),5.75rem)]">The employer likes you too.</h2>
+          <p className="film-line">They come across your profile and say yes. You’ve now both chosen each other, and that’s a match.</p>
+        </div>
+        <div data-scene-at="5" className="film-words film-open">
           <h2 className="type-film text-[clamp(2.75rem,min(7.4vw,12svh),7rem)]">Now you can talk.</h2>
-          <p className="film-line">Your chat opens, and you can set up the interview right there.</p>
+          <p className="film-line">The match opens a chat between the two of you. Ask what you want to know, then arrange the interview right there.</p>
+        </div>
+        <div data-scene-at="6" className="film-words film-open">
+          <h2 className="type-film text-[clamp(2.75rem,min(7.4vw,12svh),7rem)]">No messages out of the blue.</h2>
+          <p className="film-line">Only someone you’ve matched with can write to you, and we never show them your email. Make a profile and see who’s hiring.</p>
           <Start />
         </div>
       </div>

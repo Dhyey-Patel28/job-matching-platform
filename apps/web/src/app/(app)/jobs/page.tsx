@@ -16,8 +16,7 @@ type Draft = { title: string; description: string; location: string; employmentT
 const toDraft = (job?: Job): Draft => ({
   title: job?.title ?? "",
   description: job?.summary ?? "",
-  // The API fills a missing location with this text; don't save it as if someone wrote it.
-  location: job?.location === "Remote / flexible" ? "" : (job?.location ?? ""),
+  location: job?.location ?? "",
   employmentType: types.find((t) => t === job?.employmentType) ?? "Full-time",
   tags: job?.tags ?? [],
 });
@@ -142,7 +141,7 @@ export default function JobsPage() {
                   <h2 className="type-badge min-w-0 text-xl [overflow-wrap:anywhere]">{job.title}</h2>
                   <span className={`shrink-0 rounded-full px-3 py-1 text-sm font-semibold ${stateOf(job) === "Open" ? "bg-like text-white" : "bg-mist"}`}>{stateOf(job)}</span>
                 </div>
-                <p className="mt-1.5 text-ink-soft">{[toDraft(job).location, job.employmentType].filter(Boolean).join(", ")}</p>
+                <p className="mt-1.5 text-ink-soft">{[job.location, job.employmentType].filter(Boolean).join(", ")}</p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <Button variant="secondary" disabled={busy === job.id} onClick={() => setEditing(job.id)}>Edit</Button>
                   {job.status === "open" ? (
