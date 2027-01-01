@@ -1,14 +1,36 @@
+<div align="center">
+
+<img src=".github/images/logo.svg" width="72" alt="">
+
 # Pairoq
 
 **Only talk when you both want to.**
 
+A job matching app where a chat opens only after the candidate and the employer both say yes.
+
+[![Open the live app](https://img.shields.io/badge/live-pairoq.vercel.app-ffc42e?style=flat-square&logo=vercel&logoColor=white)](https://pairoq.vercel.app)
+[![Tests](https://img.shields.io/github/actions/workflow/status/Dhyey-Patel28/pairoq/ci.yml?branch=main&style=flat-square&label=tests)](https://github.com/Dhyey-Patel28/pairoq/actions/workflows/ci.yml)
+[![MIT License](https://img.shields.io/github/license/Dhyey-Patel28/pairoq?style=flat-square&color=14213d)](LICENSE)
+
+![Next.js 15](https://img.shields.io/badge/Next.js%2015-14213d?style=flat-square&logo=nextdotjs&logoColor=white)
+![React 19](https://img.shields.io/badge/React%2019-14213d?style=flat-square&logo=react&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-14213d?style=flat-square&logo=typescript&logoColor=white)
+![Tailwind CSS 4](https://img.shields.io/badge/Tailwind%204-14213d?style=flat-square&logo=tailwindcss&logoColor=white)
+![Three.js](https://img.shields.io/badge/Three.js-14213d?style=flat-square&logo=threedotjs&logoColor=white)
+![Prisma 6](https://img.shields.io/badge/Prisma%206-14213d?style=flat-square&logo=prisma&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-14213d?style=flat-square&logo=postgresql&logoColor=white)
+
+### [Try it now, no account needed](https://pairoq.vercel.app)
+
+[What it does](#what-you-can-do) &nbsp;|&nbsp; [What it shows](#what-this-project-shows) &nbsp;|&nbsp; [How it works](#how-a-match-happens) &nbsp;|&nbsp; [Run it](#run-it-on-your-computer)
+
+[![A visitor likes a job, switches to the employer's side, likes the candidate back, sees "You both said yes" and sends the first message](.github/images/demo.webp)](https://pairoq.vercel.app)
+
+</div>
+
+## Why it exists
+
 Most job hunting is one side talking and the other side not answering. Candidates send applications into silence, and employers write to people who were never interested. Pairoq flips the order: you find out that you both want to talk, and then you talk.
-
-Candidates see jobs one card at a time. Employers see people the same way. Like or pass. When both sides say yes, a chat opens. If only one does, nobody gets an awkward message.
-
-### [Try it at pairoq.vercel.app](https://pairoq.vercel.app)
-
-[![The Pairoq landing page: an evening sky with birds and a kite, and the words Only talk when you both want to](.github/images/landing.webp)](https://pairoq.vercel.app)
 
 ## See it in a minute, no account needed
 
@@ -19,9 +41,7 @@ Candidates see jobs one card at a time. Employers see people the same way. Like 
 
 Your visit is private and is gone after a day. Jobs and people marked **Example** are made up.
 
-| One card at a time | Both said yes |
-| --- | --- |
-| ![A job card with pay, hours and three reasons it could suit you](.github/images/card.webp) | ![The match screen: a lit shop and a lit window joined by a string of bulbs](.github/images/match.webp) |
+![On a phone: a job card with pay, hours and reasons it could suit you, the match screen, and the chat that follows](.github/images/phone.webp)
 
 ## What you can do
 
@@ -30,6 +50,17 @@ Your visit is private and is gone after a day. Jobs and people marked **Example*
 - **Chat and set up an interview**, once you have matched.
 - **Look for work, hire, or do both** from one account.
 - **Stay in control.** Block or report someone, sign out your other devices by changing your password, or delete your account.
+
+## What this project shows
+
+| | What was built | Where to look |
+| --- | --- | --- |
+| **Product** | One clear rule, both sides of a market in one app, and a demo that lets you play both | [Visits](apps/web/src/server/visit.ts) |
+| **Design** | One visual idea, lit windows at dusk, carried from the landing page to the match screen, on desktop and phone | [Cards](apps/web/src/components/Card.tsx), [match screen](apps/web/src/components/MatchMoment.tsx) |
+| **Front end** | A deck that works by drag, button or arrow key, and brings the card back if saving fails | [Card deck](apps/web/src/components/SwipeDeck.tsx) |
+| **Back end** | Matching that stays correct when two people act at the same instant | [Matching](apps/web/src/app/api/swipes/route.ts) |
+| **Security** | Sessions that can be ended everywhere, attempt limits, and checks on every request | [Sessions](apps/web/src/server/auth.ts), [limits](apps/web/src/server/limits.ts) |
+| **Testing** | Privacy and race conditions tested against a real database on every push | [Tests](apps/web/tests/account-safety.test.mjs) |
 
 ## How a match happens
 
@@ -57,14 +88,15 @@ Some of the problems that were more interesting than they first looked:
 
 The [tests](apps/web/tests/account-safety.test.mjs) cover accounts, privacy and matching, including the races: a like against a block, a message against a deletion, two password changes at once. GitHub runs them on every push against a real, temporary PostgreSQL database.
 
-## Built with
+## How the pieces fit
 
-- **App:** Next.js, React, TypeScript, Tailwind CSS
-- **Landing page:** Three.js, loaded after the page is already readable, and kept still for people who prefer less motion
-- **Data:** PostgreSQL, Prisma, and Zod to check every request
-- **Hosting:** Vercel, with GitHub Actions for tests
-
-Where to look first: [matching](apps/web/src/app/api/swipes/route.ts), [visits](apps/web/src/server/visit.ts), [sign-in and sessions](apps/web/src/server/auth.ts), [the card deck](apps/web/src/components/SwipeDeck.tsx).
+```mermaid
+flowchart TB
+  P[Browser: React screens] --> W[Middleware: a fresh script policy for each page]
+  P --> R[API routes: check the request, the session and the limits]
+  R --> D[(PostgreSQL, through Prisma)]
+  R --> E[Email: confirm an address, reset a password]
+```
 
 ## Run it on your computer
 
@@ -90,4 +122,4 @@ Open http://localhost:3000 and choose **Try it**. To run the tests, follow the s
 
 ## Who made it
 
-Pairoq started as a class team project and was later redesigned and rebuilt by [Dhyey Patel](https://github.com/Dhyey-Patel28). Changes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Released under the [MIT License](LICENSE).
+Pairoq started as a class team project and was later redesigned and rebuilt by [Dhyey Patel](https://github.com/Dhyey-Patel28). Found a bug or have an idea? [Open an issue](https://github.com/Dhyey-Patel28/pairoq/issues/new/choose), or read [how to contribute](CONTRIBUTING.md). Released under the [MIT License](LICENSE).
