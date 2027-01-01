@@ -36,11 +36,14 @@ function mapJobToCard(
     employmentType,
     status: row.status,
     isPublic: row.isPublic,
-
-    // Not stored yet in DB:
-    salary: undefined,
-    postedAt: undefined,
-    experienceLevel: undefined,
+    payMin: row.payMin,
+    payMax: row.payMax,
+    payPer: row.payPer,
+    schedule: row.schedule || undefined,
+    startDate: row.startDate || undefined,
+    experience: row.experience || undefined,
+    benefits: row.benefits || undefined,
+    remoteType: row.remoteType || undefined,
   };
 }
 

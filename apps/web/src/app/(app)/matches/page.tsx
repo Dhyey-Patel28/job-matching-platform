@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { useSession, type Match } from "@/components/AppShell";
 import Conversation from "@/components/Conversation";
-import BadgeArt from "@/components/ui/BadgeArt";
+import WindowArt from "@/components/ui/WindowArt";
 import Button from "@/components/ui/Button";
 
 const when = (iso: string) => {
@@ -22,9 +22,9 @@ function Row({ match, here }: { match: Match; here: boolean }) {
       <Link
         href={`/matches?chat=${match.id}`}
         aria-current={here ? "true" : undefined}
-        className={`flex min-h-20 items-center gap-3.5 px-4 py-3 ${here ? "bg-lanyard" : "hover:bg-mist"}`}
+        className={`flex min-h-20 items-center gap-3.5 px-4 py-3 ${here ? "bg-lamp/30" : "hover:bg-mist"}`}
       >
-        <BadgeArt seed={match.otherUser.name} kind="candidate" columns={2} rows={2} className="h-13 w-13 shrink-0 rounded-xl" />
+        <WindowArt seed={match.otherUser.name} kind={match.otherUser.hiring ? "job" : "candidate"} about={match.job.title} close className="h-13 w-16 shrink-0 rounded-lg" />
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline justify-between gap-2">
             <span className="truncate font-bold">{match.otherUser.name}</span>
@@ -65,7 +65,7 @@ function Matches() {
   }
   return (
     <div className="mx-auto grid h-[calc(100dvh-4rem-2px)] w-full max-w-6xl grid-cols-1 max-md:h-[calc(100dvh-8rem-4px-env(safe-area-inset-bottom))] md:grid-cols-[21rem_minmax(0,1fr)]">
-      <div className={`flex min-h-0 min-w-0 flex-col bg-white md:border-x-2 md:border-ink ${id ? "max-md:hidden" : ""}`}>
+      <div className={`flex min-h-0 min-w-0 flex-col bg-white md:border-x md:border-line ${id ? "max-md:hidden" : ""}`}>
         <h1 className="type-poster px-4 pb-4 pt-6 text-4xl">Matches</h1>
         <ul className="min-h-0 flex-1 divide-y divide-line overflow-y-auto border-t border-line">
           {matches.map((match) => <Row key={match.id} match={match} here={match.id === id} />)}

@@ -4,6 +4,7 @@ import { profile } from "@/server/validation";
 import { prisma } from "@/server/db";
 import { requireUser } from "@/server/auth";
 import { lockPeople } from "@/server/people";
+import type { PayPer } from "@prisma/client";
 
 type CandidateProfilePayload = {
   fullName: string;
@@ -11,6 +12,11 @@ type CandidateProfilePayload = {
   location: string;
   interests: string;
   resumeUrl: string;
+  about: string;
+  pastWork: string;
+  availability: string;
+  payMin: number | null;
+  payPer: PayPer | null;
   openToWork: boolean;
 };
 
@@ -31,6 +37,11 @@ function normalizeCandidate(
         location: string | null;
         interests: string | null;
         resumeUrl: string | null;
+        about: string | null;
+        pastWork: string | null;
+        availability: string | null;
+        payMin: number | null;
+        payPer: PayPer | null;
         openToWork: boolean;
       }
     | null
@@ -43,6 +54,11 @@ function normalizeCandidate(
     location: db.location ?? "",
     interests: db.interests ?? "",
     resumeUrl: db.resumeUrl ?? "",
+    about: db.about ?? "",
+    pastWork: db.pastWork ?? "",
+    availability: db.availability ?? "",
+    payMin: db.payMin,
+    payPer: db.payPer,
     openToWork: db.openToWork,
   };
 }

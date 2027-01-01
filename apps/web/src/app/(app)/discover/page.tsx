@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { isHiring, isLooking, needsBadge, useSession } from "@/components/AppShell";
+import { isHiring, isLooking, needsProfile, useSession } from "@/components/AppShell";
 import CandidateCard, { type Candidate } from "@/components/CandidateCard";
 import JobCard, { type Job } from "@/components/JobCard";
 import MatchMoment, { type Side } from "@/components/MatchMoment";
 import SwipeDeck, { type SwipeDirection } from "@/components/SwipeDeck";
 import Button from "@/components/ui/Button";
 import { Choice } from "@/components/ui/Field";
+import type { PersonSide } from "@/lib/fit";
 import { api, toSkills } from "@/lib/api";
 
 type Tab = "jobs" | "candidates";
@@ -22,6 +23,11 @@ function Deck({ tab, onMatch }: { tab: Tab; onMatch: (match: { id: string; their
   const [items, setItems] = useState<Item[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
   const [error, setError] = useState("");
+  // Your own open jobs, so each person can be compared with real work. The deck is fine without them.
+  const [jobs, setJobs] = useState<Job[]>([]);
+  useEffect(() => {
+    if (tab === "candidates") api<{ jobs: Job[] }>("/api/my-jobs").then((data) => setJobs(data.jobs.filter((job) => job.status === "open")), () => {});
+  }, [tab]);
 
   const load = useCallback(async (cursor?: string | null) => {
     setError("");
@@ -59,28 +65,28 @@ function Deck({ tab, onMatch }: { tab: Tab; onMatch: (match: { id: string; their
 
   if (error) {
     return (
-      <div role="alert" className="m-auto max-w-[36ch] text-center">
+      <div role="alert" className="m-auto max-w-[36ch] text-center text-white">
         <p className="text-lg font-semibold">{error}</p>
         <Button className="mt-5" onClick={() => load()}>Try again</Button>
       </div>
     );
   }
-  if (!items || (empty && next)) return <p role="status" className="m-auto font-semibold">Finding {tab}…</p>;
+  if (!items || (empty && next)) return <p role="status" className="m-auto font-semibold text-white">Finding {tab}…</p>;
   if (empty) {
     return (
-      <div className="m-auto max-w-[24rem] text-center">
+      <div className="m-auto max-w-[24rem] text-center text-white">
         <h2 className="type-poster text-[clamp(2.25rem,8vw,3.5rem)]">That’s all for now</h2>
         <p className="mt-5 text-pretty text-lg font-medium">
           {tab === "jobs" ? "No new jobs right now. New ones show up here as employers post them." : "No new candidates right now. Meanwhile, an open job lets people find you first."}
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <Button onClick={() => load()}>Check again</Button>
-          {tab === "candidates" && <Link href="/jobs" className="inline-flex min-h-11 items-center rounded-control border border-ink/25 bg-white px-4 text-sm font-semibold hover:border-ink">See your jobs</Link>}
+          <Button variant="accent" onClick={() => load()}>Check again</Button>
+          {tab === "candidates" && <Link href="/jobs" className="inline-flex min-h-11 items-center rounded-control border border-ink/25 bg-white px-4 text-sm font-semibold text-ink hover:border-ink">See your jobs</Link>}
         </div>
       </div>
     );
   }
-  const mine = isLooking(profile) ? toSkills(profile.candidate?.interests) : undefined;
+  const me: PersonSide | undefined = isLooking(profile) && profile.candidate ? { ...profile.candidate, skills: toSkills(profile.candidate.interests) } : undefined;
   return (
     <SwipeDeck
       items={items}
@@ -88,7 +94,14 @@ function Deck({ tab, onMatch }: { tab: Tab; onMatch: (match: { id: string; their
       explain={explain}
       onSwipe={swipe}
       onDone={drop}
-      render={(item) => (isJob(item) ? <JobCard readable job={item} mySkills={mine} /> : <CandidateCard readable candidate={item} />)}
+      footer={!(isHiring(profile) && isLooking(profile)) && (
+        <p className="text-center">
+          <Link href={isLooking(profile) ? "/profile?also=hiring" : "/profile?also=looking"} className="inline-flex min-h-11 items-center px-3 text-sm font-semibold underline underline-offset-4">
+            {isLooking(profile) ? "Hiring too? Post a job" : "Looking for work too?"}
+          </Link>
+        </p>
+      )}
+      render={(item) => (isJob(item) ? <JobCard readable job={item} me={me} /> : <CandidateCard readable candidate={item} jobs={jobs} />)}
     />
   );
 }
@@ -100,17 +113,17 @@ export default function DiscoverPage() {
   const [tab, setTab] = useState<Tab>(isLooking(profile) ? "jobs" : "candidates");
   const [match, setMatch] = useState<{ id: string; theirs: Side } | null>(null);
 
-  if (needsBadge(profile)) return null; // The shell is on its way to the profile page.
+  if (needsProfile(profile)) return null; // The shell is on its way to the profile page.
 
   const mine: Side = match?.theirs.kind === "candidate"
-    ? { kind: "job", seed: profile.employer?.companyName ?? "", title: profile.employer?.companyName ?? "You" }
+    ? { kind: "job", seed: profile.employer?.companyName ?? "", title: profile.employer?.companyName ?? "You", detail: profile.employer?.hiringFor }
     : { kind: "candidate", seed: profile.candidate?.fullName ?? "", title: profile.candidate?.fullName ?? "You", detail: profile.candidate?.headline };
 
   return (
-    <div className="flex flex-1 flex-col items-center overflow-hidden bg-sky px-4 pb-6">
+    <div className="flex flex-1 flex-col items-center dusk overflow-hidden px-4 pb-5">
       <h1 className="sr-only">Discover {tab}</h1>
       {both && (
-        <div className="relative z-10 w-full max-w-[22rem] bg-sky pt-3">
+        <div className="relative z-10 w-full max-w-[26rem] pt-4 text-ink">
           <Choice hideLegend legend="Show me" name="tab" value={tab} onChange={setTab} options={[["jobs", "Jobs"], ["candidates", "Candidates"]]} />
         </div>
       )}

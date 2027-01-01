@@ -7,15 +7,24 @@ import { limit as rateLimit } from "@/server/limits";
 
 type Card = Pick<
   CandidateProfile,
-  "fullName" | "headline" | "location" | "interests"
-> & { id: string };
+  | "fullName"
+  | "headline"
+  | "location"
+  | "interests"
+  | "about"
+  | "pastWork"
+  | "availability"
+  | "payMin"
+  | "payPer"
+> & { id: string; isExample: boolean };
 
 export const GET = route(async (req) => {
   const { id } = await requireUser("employer");
   const { cursor, limit } = page(req);
   await rateLimit("candidate-browse", id, 30);
   const rows = await prisma.$queryRaw<Card[]>`
-    SELECT u.id, c."fullName", c.headline, c.location, c.interests
+    SELECT u.id, c."fullName", c.headline, c.location, c.interests,
+      c.about, c."pastWork", c.availability, c."payMin", c."payPer"::text, u."isExample"
     FROM "CandidateProfile" c JOIN "User" u ON u.id = c."userId"
     WHERE c."openToWork" AND u."profileMode" IN ('candidate','both')
       AND u.id <> ${id} AND u."emailVerified"
@@ -32,6 +41,12 @@ export const GET = route(async (req) => {
       headline: c.headline || "",
       location: c.location || "Location unspecified",
       interests: c.interests || undefined,
+      about: c.about || undefined,
+      pastWork: c.pastWork || undefined,
+      availability: c.availability || undefined,
+      payMin: c.payMin,
+      payPer: c.payPer,
+      isExample: c.isExample,
     })),
     nextCursor,
   });

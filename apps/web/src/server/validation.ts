@@ -14,6 +14,8 @@ const url = text(2048).pipe(
     error: "Enter a valid http or https URL.",
   }),
 );
+const pay = z.number().positive().max(10_000_000).nullable();
+const payPer = z.enum(["hour", "year"]).nullable();
 export const mode = z.enum(["candidate", "employer", "both"]);
 export const emailRequest = z.strictObject({
   email: text(254).toLowerCase().pipe(z.email()),
@@ -72,6 +74,11 @@ export const profile = z.strictObject({
       location: text(160),
       interests: text(2000),
       resumeUrl: url,
+      about: text(600),
+      pastWork: text(600),
+      availability: text(160),
+      payMin: pay,
+      payPer,
       openToWork: z.boolean(),
     })
     .partial()
@@ -105,19 +112,39 @@ const job = z.strictObject({
   location: text(160),
   employmentType: z.enum(["Full-time", "Part-time", "Contract", "Internship"]),
   remoteType: z.enum(["Remote", "Hybrid", "On-site"]),
+  payMin: pay,
+  payMax: pay,
+  payPer,
+  schedule: text(160),
+  startDate: text(80),
+  experience: text(160),
+  benefits: text(400),
   tags,
   isPublic: z.boolean(),
   status: z.enum(["draft", "open", "closed"]),
 });
-export const createJob = job.partial().extend({
-  title: job.shape.title,
-  description: job.shape.description.default(""),
-  tags: tags.default([]),
-});
+// Pay is one fact in three fields, so they are always saved together.
+const payFits = (data: { payMin?: number | null; payMax?: number | null; payPer?: string | null }) => {
+  const { payMin, payMax, payPer } = data;
+  if (payMin === undefined && payMax === undefined && payPer === undefined) return true;
+  if (payMin === undefined || payMax === undefined || payPer === undefined) return false;
+  if (payMin === null) return payMax === null;
+  return payPer !== null && (payMax === null || payMax >= payMin);
+};
+const payError = "Check the pay: the highest figure can’t be below the lowest.";
+export const createJob = job
+  .partial()
+  .extend({
+    title: job.shape.title,
+    description: job.shape.description.default(""),
+    tags: tags.default([]),
+  })
+  .refine(payFits, payError);
 export const editJob = job
   .partial()
   .extend({ jobId: z.uuid() })
-  .refine((data) => Object.keys(data).length > 1, "Specify a field to update.");
+  .refine((data) => Object.keys(data).length > 1, "Specify a field to update.")
+  .refine(payFits, payError);
 export const swipe = z.strictObject({
   targetType: z.enum(["job", "candidate"]),
   targetId: z.uuid(),

@@ -11,16 +11,16 @@
   --color-line: #d3dce6; /* borders and dividers */
   --color-ink: #14213d; /* text and primary actions */
   --color-ink-soft: #4a5873; /* secondary text, 6.4:1 on mist */
-  --color-lanyard: #ffc42e; /* jobs, main accent */
-  --color-lanyard-deep: #f2ae00;
+  --color-lamp: #ffc42e; /* jobs, main accent */
+  --color-lamp-deep: #f2ae00;
   --color-sky: #8cc4ff; /* poster color */
   --color-coral: #ff6b4a; /* match moments and artwork */
   --color-like: #0f7a4d;
   --color-pass: #c0322b;
 
   --radius-control: 0.625rem;
-  --radius-badge: 1.25rem;
-  --shadow-badge: 0 1px 2px rgb(20 33 61 / 0.08), 0 18px 40px -18px rgb(20 33 61 / 0.35);
+  --radius-card: 1.25rem;
+  --shadow-card: 0 1px 2px rgb(20 33 61 / 0.08), 0 18px 40px -18px rgb(20 33 61 / 0.35);
 }
 
 @theme inline {
@@ -33,22 +33,23 @@ body {
   font-family: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
 }
 
-/* Archivo's width axis gives headings the wide, printed look of a name badge. */
+/* Headings share the narrow cut of the film titles on the landing page. */
 @layer components {
-  .type-badge {
+  .type-title {
     --tw-leading: 1.05; /* keeps text-* size utilities from loosening it */
-    font-stretch: 116%;
-    font-weight: 750;
+    font-stretch: 94%;
+    font-weight: 700;
     letter-spacing: -0.02em;
     line-height: 1.05;
     text-wrap: balance;
   }
   .type-poster {
-    --tw-leading: 0.9;
-    font-stretch: 125%;
-    font-weight: 850;
-    letter-spacing: -0.045em;
-    line-height: 0.9;
+    --tw-leading: 0.95;
+    font-stretch: 88%;
+    font-weight: 700;
+    letter-spacing: -0.035em;
+    word-spacing: 0.05em;
+    line-height: 0.95;
     text-wrap: balance;
   }
   .type-film {
@@ -60,15 +61,6 @@ body {
     line-height: 0.92;
     text-wrap: balance;
   }
-}
-
-@keyframes stamp {
-  from { opacity: 0; transform: translate(-50%, -50%) rotate(-22deg) scale(2.1); }
-  to { opacity: 1; transform: translate(-50%, -50%) rotate(-9deg) scale(1); }
-}
-@keyframes burst {
-  from { opacity: 1; transform: translate(-50%, -50%) scale(0.3); }
-  to { opacity: 0; transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) rotate(var(--r)) scale(1); }
 }
 
 /* The landing page film. A picture of the opening sky is there from the start; the live scene fades in over it. */
@@ -103,14 +95,18 @@ body {
   .film-right { inset: 0 clamp(2rem, 6vw, 7rem) 0 auto; }
 }
 
-@keyframes chip-in { from { scale: 0.6; } }
-@keyframes slide-left { from { transform: translateX(-60vw) rotate(-30deg); } }
-@keyframes slide-right { from { transform: translateX(60vw) rotate(30deg); } }
-@keyframes slam { from { opacity: 0; scale: 1.7; } }
-.chip-in { animation: chip-in 280ms cubic-bezier(0.3, 1.6, 0.6, 1); }
-.match-left { transform: rotate(-6deg); animation: slide-left 480ms cubic-bezier(0.2, 0.9, 0.3, 1.1) both; }
-.match-right { transform: rotate(5deg); animation: slide-right 480ms cubic-bezier(0.2, 0.9, 0.3, 1.1) both; }
-.match-title { animation: slam 260ms cubic-bezier(0.3, 0, 0.2, 1) 380ms both; }
+/* The painted evening sky from the film, behind the signed-in screens. */
+.dusk { background: #0a1766 url("../components/film/sky-wide.webp") 30% 100% / cover no-repeat; }
+/* Later in the evening, for screens with white words all the way down. */
+.dusk-deep { background-image: linear-gradient(#b9b4ff, #b98fc4 45%, #b8705f), url("../components/film/sky-wide.webp"); background-blend-mode: multiply, normal; }
+
+@keyframes chip-in { from { opacity: 0; scale: 0.9; } }
+.chip-in { animation: chip-in 180ms ease-out; }
+/* A match: one window lights, then the other, then the bulbs between them. */
+@keyframes lights-on { from { filter: brightness(0.32) saturate(0.6); } }
+@keyframes bulb-on { from { opacity: 0; } }
+.match-window { box-shadow: 0 0 3.5rem rgb(255 180 95 / 0.35); animation: lights-on 1100ms cubic-bezier(0.3, 0, 0.2, 1) both; }
+.match-bulb { animation: bulb-on 320ms ease-out both; }
 
 :where(a, button, input, select, textarea, [tabindex]):focus-visible {
   outline: 3px solid var(--color-ink);

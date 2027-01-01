@@ -9,13 +9,14 @@ const interactive = (target: EventTarget | null) =>
   target instanceof Element && !!target.closest("a, button, input, select, textarea, [role=button]");
 
 /** Drag, use the buttons, or press the arrow keys. A card only leaves for good once its swipe is saved. */
-export default function SwipeDeck<T extends { id: string }>({ items, name, render, onSwipe, onDone, explain }: {
+export default function SwipeDeck<T extends { id: string }>({ items, name, render, onSwipe, onDone, explain, footer }: {
   items: T[];
   name: (item: T) => string;
   render: (item: T) => React.ReactNode;
   onSwipe: (direction: SwipeDirection, item: T) => Promise<void>;
   onDone: (item: T) => void;
   explain: (error: unknown) => string;
+  footer?: React.ReactNode;
 }) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<{ direction: SwipeDirection; text: string } | null>(null);
@@ -27,13 +28,13 @@ export default function SwipeDeck<T extends { id: string }>({ items, name, rende
   const place = (dx: number, dy: number) => {
     const el = card.current;
     if (!el) return;
-    el.style.transform = dx || dy ? `translate(${dx}px, ${dy}px) rotate(${dx / 18}deg)` : "";
+    el.style.transform = dx || dy ? `translate(${dx}px, ${dy}px) rotate(${dx / 40}deg)` : "";
     el.style.setProperty("--like", String(Math.max(0, Math.min(1, (dx - 20) / 90))));
     el.style.setProperty("--pass", String(Math.max(0, Math.min(1, (-dx - 20) / 90))));
   };
 
   const settle = useCallback((from: string) => {
-    card.current?.animate([{ transform: from || "none" }, { transform: "none" }], { duration: 380, easing: "cubic-bezier(.2,1.3,.4,1)" });
+    card.current?.animate([{ transform: from || "none" }, { transform: "none" }], { duration: 380, easing: "cubic-bezier(.2,.7,.2,1)" });
     place(0, 0);
   }, []);
 
@@ -47,7 +48,7 @@ export default function SwipeDeck<T extends { id: string }>({ items, name, rende
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     el.style.setProperty(sign > 0 ? "--like" : "--pass", "1");
     const flight = el.animate(
-      [{ transform: from }, { transform: `translate(${sign * (window.innerWidth / 2 + 420)}px, ${(grab.current?.dy ?? 0) + 40}px) rotate(${sign * 24}deg)` }],
+      [{ transform: from }, { transform: `translate(${sign * (window.innerWidth / 2 + 420)}px, ${(grab.current?.dy ?? 0) + 40}px) rotate(${sign * 9}deg)` }],
       { duration: still ? 0 : 420, easing: "cubic-bezier(.4,0,.7,.4)", fill: "forwards" },
     );
     try {
@@ -82,12 +83,11 @@ export default function SwipeDeck<T extends { id: string }>({ items, name, rende
     grab.current = null;
   };
 
-  const stamp = "pointer-events-none absolute top-[38%] z-10 rounded-2xl border-[6px] bg-white px-5 pb-1.5 pt-1 text-4xl font-extrabold [font-stretch:120%]";
+  const word = "pointer-events-none absolute top-4 z-10 rounded-full px-5 py-2 text-lg font-bold text-white";
 
   return (
-    <div className="flex w-full max-w-[22rem] flex-1 flex-col">
-      <div className="relative mt-10 min-h-[17.5rem] flex-1 md:max-h-[33rem]">
-        <span aria-hidden="true" className="absolute bottom-full left-1/2 -mb-5 h-[60vh] w-6 -translate-x-1/2 bg-ink" />
+    <div className="flex w-full max-w-[26rem] flex-1 flex-col justify-center">
+      <div className="relative mt-5 min-h-[24rem] flex-1 md:max-h-[42rem]">
         {items.slice(0, 3).map((item, i) => (
           <div
             key={item.id}
@@ -96,8 +96,8 @@ export default function SwipeDeck<T extends { id: string }>({ items, name, rende
             aria-hidden={i > 0}
             role={i === 0 ? "group" : undefined}
             aria-label={i === 0 ? name(item) : undefined}
-            className={`absolute inset-0 touch-pan-y select-none ${i === 0 ? "cursor-grab active:cursor-grabbing" : "transition-[translate,scale,rotate] duration-300"}`}
-            style={{ zIndex: 3 - i, ...(i ? { translate: `0 ${i * 12}px`, scale: `${1 - i * 0.035}`, rotate: `${i % 2 ? 1.5 : -1.5}deg` } : {}) }}
+            className={`absolute inset-0 touch-pan-y select-none ${i === 0 ? "cursor-grab active:cursor-grabbing" : "transition-[translate,scale] duration-300"}`}
+            style={{ zIndex: 3 - i, ...(i ? { translate: `0 ${i * 12}px`, scale: `${1 - i * 0.04}` } : {}) }}
             onPointerDown={i ? undefined : (e) => {
               if (busy || e.button !== 0 || interactive(e.target)) return;
               e.currentTarget.setPointerCapture(e.pointerId);
@@ -116,15 +116,15 @@ export default function SwipeDeck<T extends { id: string }>({ items, name, rende
             {render(item)}
             {i === 0 && (
               <>
-                <span aria-hidden="true" className={`${stamp} left-6 -rotate-12 border-like text-like`} style={{ opacity: "var(--like, 0)" }}>Like</span>
-                <span aria-hidden="true" className={`${stamp} right-6 rotate-12 border-pass text-pass`} style={{ opacity: "var(--pass, 0)" }}>Pass</span>
+                <span aria-hidden="true" className={`${word} left-4 bg-like`} style={{ opacity: "var(--like, 0)" }}>Like</span>
+                <span aria-hidden="true" className={`${word} right-4 bg-pass`} style={{ opacity: "var(--pass, 0)" }}>Pass</span>
               </>
             )}
           </div>
         ))}
       </div>
 
-      <div className="relative z-10 pt-8">
+      <div className="relative z-10 pt-9">
         {failure && (
           <div role="alert" className="mb-3 rounded-control bg-ink px-4 py-3 text-white">
             <p className="font-medium">{failure.text}</p>
@@ -138,7 +138,8 @@ export default function SwipeDeck<T extends { id: string }>({ items, name, rende
           <Button variant="pass" size="lg" className="flex-1 !min-h-14 !text-lg" disabled={busy} onClick={() => commit("left")}>Pass</Button>
           <Button variant="like" size="lg" className="flex-1 !min-h-14 !text-lg" disabled={busy} onClick={() => commit("right")}>Like</Button>
         </div>
-        <p className="mt-3 text-center text-sm font-medium max-md:hidden">Drag the badge, or use the ← and → keys</p>
+        <p className="mt-3 text-center text-sm font-semibold max-md:hidden">Drag the card, or use the ← and → keys</p>
+        {footer}
         <p role="status" className="sr-only">{said}</p>
       </div>
     </div>

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { useSession, type Match } from "./AppShell";
-import BadgeArt from "./ui/BadgeArt";
+import WindowArt from "./ui/WindowArt";
 import Button from "./ui/Button";
 import { Field, Notice } from "./ui/Field";
 import { api } from "@/lib/api";
@@ -102,14 +102,14 @@ export default function Conversation({ match }: { match: Match }) {
   };
 
   return (
-    <section aria-label={`Chat with ${match.otherUser.name}`} className="flex min-h-0 min-w-0 flex-col bg-white md:border-r-2 md:border-ink">
+    <section aria-label={`Chat with ${match.otherUser.name}`} className="flex min-h-0 min-w-0 flex-col bg-white md:border-r md:border-line">
       <header className="flex items-center gap-3 border-b border-line px-3 py-3 sm:px-5">
         <Link href="/matches" aria-label="Back to matches" className="grid h-11 w-11 shrink-0 place-items-center rounded-control hover:bg-mist md:hidden">
           <svg viewBox="0 0 24 24" aria-hidden="true" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 5-7 7 7 7" /></svg>
         </Link>
-        <BadgeArt seed={match.otherUser.name} kind="candidate" columns={2} rows={2} className="h-11 w-11 shrink-0 rounded-xl" />
+        <WindowArt seed={match.otherUser.name} kind={match.otherUser.hiring ? "job" : "candidate"} about={match.job.title} close className="h-11 w-14 shrink-0 rounded-lg" />
         <div className="min-w-0 flex-1">
-          <h2 className="type-badge truncate text-xl">{match.otherUser.name}</h2>
+          <h2 className="type-title truncate text-xl">{match.otherUser.name}</h2>
           <p className="truncate text-sm text-ink-soft">{match.job.title}</p>
         </div>
         <Button variant="secondary" aria-expanded={inviting} onClick={() => setInviting((v) => !v)}><span className="sm:hidden">Invite</span><span className="max-sm:hidden">Invite to interview</span></Button>
@@ -140,7 +140,7 @@ export default function Conversation({ match }: { match: Match }) {
         {!messages && !error && <p className="m-auto text-ink-soft">Loading messages…</p>}
         {messages?.length === 0 && (
           <div className="m-auto max-w-[32ch] text-center">
-            <p className="type-badge text-2xl">You both said yes</p>
+            <p className="type-title text-2xl">You both said yes</p>
             <p className="mt-2 text-pretty text-ink-soft">Ask about the work, or say when you’re free to talk.</p>
           </div>
         )}
@@ -154,7 +154,7 @@ export default function Conversation({ match }: { match: Match }) {
             <div key={message.id} className="contents">
               {newDay && <p className="my-3 text-center text-sm font-medium text-ink-soft">{day}</p>}
               <div className={`max-w-[85%] sm:max-w-[70%] ${mine ? "self-end" : "self-start"}`}>
-                <div className={`whitespace-pre-wrap rounded-2xl px-4 py-2.5 leading-relaxed [overflow-wrap:anywhere] ${mine ? "rounded-br-sm" : "rounded-bl-sm"} ${invite ? "border-2 border-ink bg-white" : mine ? "bg-ink text-white" : "bg-lanyard"}`}>
+                <div className={`whitespace-pre-wrap rounded-2xl px-4 py-2.5 leading-relaxed [overflow-wrap:anywhere] ${mine ? "rounded-br-sm" : "rounded-bl-sm"} ${invite ? "border-2 border-ink bg-white" : mine ? "bg-ink text-white" : "bg-lamp/45"}`}>
                   <span className="sr-only">{mine ? "You" : match.otherUser.name}: </span>
                   {invite ? <><strong className="block">Interview, {headline}</strong><Body text={rest.join("\n")} /></> : <Body text={message.body} />}
                 </div>

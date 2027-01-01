@@ -29,7 +29,9 @@ export const GET = route(async (req) => {
       status: "open",
       isPublic: true,
     },
-    include: { employer: { select: { companyName: true, location: true } } },
+    include: { employer: {
+        select: { companyName: true, location: true, user: { select: { isExample: true } } },
+      } },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
   });
   return Response.json({
@@ -43,6 +45,15 @@ export const GET = route(async (req) => {
       employmentType: j.employmentType,
       status: j.status,
       isPublic: j.isPublic,
+      payMin: j.payMin,
+      payMax: j.payMax,
+      payPer: j.payPer,
+      schedule: j.schedule || undefined,
+      startDate: j.startDate || undefined,
+      experience: j.experience || undefined,
+      benefits: j.benefits || undefined,
+      remoteType: j.remoteType || undefined,
+      isExample: j.employer.user.isExample,
     })),
     nextCursor,
   });

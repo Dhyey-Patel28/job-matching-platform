@@ -2,7 +2,7 @@ import type { ButtonHTMLAttributes } from "react";
 
 const variants = {
   primary: "bg-ink text-white hover:bg-[#22345c]",
-  accent: "bg-lanyard text-ink hover:bg-lanyard-deep",
+  accent: "bg-lamp text-ink hover:bg-lamp-deep",
   secondary: "border border-ink/25 bg-white text-ink hover:border-ink",
   quiet: "text-ink hover:bg-ink/5",
   like: "bg-like text-white hover:bg-[#0b6540]",

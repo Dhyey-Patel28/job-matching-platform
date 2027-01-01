@@ -40,6 +40,13 @@ export const POST = route(async (req) => {
         where: { employerUserId: id },
         data: {
           description: "",
+          payMin: null,
+          payMax: null,
+          payPer: null,
+          schedule: null,
+          startDate: null,
+          experience: null,
+          benefits: null,
           location: null,
           tags: [],
           status: "closed",
