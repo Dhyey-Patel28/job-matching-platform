@@ -2,6 +2,7 @@ import { Prisma, type CandidateProfile } from "@prisma/client";
 import { prisma } from "@/server/db";
 import { requireUser } from "@/server/auth";
 import { page, paginate, route } from "@/server/api";
+import { notBlocked } from "@/server/people";
 import { limit as rateLimit } from "@/server/limits";
 
 type Card = Pick<
@@ -18,6 +19,7 @@ export const GET = route(async (req) => {
     FROM "CandidateProfile" c JOIN "User" u ON u.id = c."userId"
     WHERE c."openToWork" AND u."profileMode" IN ('candidate','both')
       AND u.id <> ${id} AND u."emailVerified"
+      AND ${notBlocked(id, Prisma.sql`u.id`)}
       AND NOT EXISTS (SELECT 1 FROM "Swipe" s WHERE s."userId" = ${id}
         AND s."targetType" = 'candidate' AND s."targetId" = u.id)
       ${cursor ? Prisma.sql`AND (u."createdAt",u.id) < (SELECT "createdAt",id FROM "User" WHERE id = ${cursor})` : Prisma.empty}

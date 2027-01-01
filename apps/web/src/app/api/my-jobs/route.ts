@@ -6,10 +6,13 @@ import type { Job as JobRow, EmployerProfile } from "@prisma/client";
 import type { Job as JobCard } from "@/components/JobCard";
 import { requireUser } from "@/server/auth";
 
+// An unset location is null, so the edit form never shows made-up text.
+type OwnJob = Omit<JobCard, "location"> & { location: string | null };
+
 // Map Prisma Job + EmployerProfile -> JobCard used by the frontend
 function mapJobToCard(
   row: JobRow & { employer: EmployerProfile | null },
-): JobCard {
+): OwnJob {
   const employer = row.employer;
 
   // Make sure employmentType matches JobCard union
@@ -27,7 +30,7 @@ function mapJobToCard(
     id: row.id,
     title: row.title,
     company: employer?.companyName || "Unknown company",
-    location: row.location || employer?.location || "Remote / flexible",
+    location: row.location || null,
     tags: row.tags ?? [],
     summary: row.description || undefined,
     employmentType,

@@ -1,5 +1,7 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/server/db";
 import { requireUser } from "@/server/auth";
+import { DELETED_NAME, notBlocked } from "@/server/people";
 import { route } from "@/server/api";
 
 type Summary = {
@@ -9,6 +11,7 @@ type Summary = {
   title: string;
   otherId: string;
   name: string;
+  deleted: boolean;
   conversationId: string | null;
   unread: number;
   messageId: string | null;
@@ -22,13 +25,16 @@ export const GET = route(async () => {
   // LIMIT inside the lateral join bounds each conversation in PostgreSQL.
   const rows = await prisma.$queryRaw<Summary[]>`
     SELECT m.id, m.status::text, j.id AS "jobId", j.title,
-      CASE WHEN m."candidateId" = ${id} THEN m."employerId" ELSE m."candidateId" END AS "otherId",
-      CASE WHEN m."candidateId" = ${id} THEN COALESCE(NULLIF(e."companyName", ''), 'Employer')
+      other.id AS "otherId", other."deletedAt" IS NOT NULL AS deleted,
+      CASE WHEN other."deletedAt" IS NOT NULL THEN ${DELETED_NAME}
+        WHEN m."candidateId" = ${id} THEN COALESCE(NULLIF(e."companyName", ''), 'Employer')
         ELSE COALESCE(NULLIF(c."fullName", ''), 'Candidate') END AS name,
       t.id AS "conversationId", last.id AS "messageId", last.body, last."createdAt", last."senderId",
       (SELECT COUNT(*)::int FROM "Message" msg WHERE msg."conversationId" = t.id
         AND msg."readAt" IS NULL AND msg."senderId" <> ${id}) AS unread
     FROM "Match" m JOIN "Job" j ON j.id = m."jobId"
+    JOIN "User" other ON other.id =
+      CASE WHEN m."candidateId" = ${id} THEN m."employerId" ELSE m."candidateId" END
     LEFT JOIN "CandidateProfile" c ON c."userId" = m."candidateId"
     LEFT JOIN "EmployerProfile" e ON e."userId" = m."employerId"
     LEFT JOIN "Conversation" t ON t."matchId" = m.id
@@ -36,13 +42,15 @@ export const GET = route(async () => {
       SELECT id, body, "createdAt", "senderId" FROM "Message"
       WHERE "conversationId" = t.id ORDER BY "createdAt" DESC, id DESC LIMIT 1
     ) last ON true
-    WHERE m."candidateId" = ${id} OR m."employerId" = ${id}
+    WHERE (m."candidateId" = ${id} OR m."employerId" = ${id})
+      AND ${notBlocked(id, Prisma.sql`other.id`)}
     ORDER BY m."createdAt" DESC, m.id DESC`;
   const matches = rows.map((m) => ({
     id: m.id,
     status: m.status,
     job: { id: m.jobId, title: m.title },
-    otherUser: { id: m.otherId, name: m.name },
+    otherUser: { id: m.otherId, name: m.name, deleted: m.deleted },
+    canMessage: !m.deleted,
     conversationId: m.conversationId,
     unreadCount: m.unread,
     lastMessage: m.messageId

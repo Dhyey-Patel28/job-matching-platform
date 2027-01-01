@@ -10,29 +10,33 @@ import {
 } from "@/server/api";
 import { hasThread, sendMessage, thread } from "@/server/validation";
 import { limit } from "@/server/limits";
+import { isBlocked, lockPeople } from "@/server/people";
 
 async function conversation(
   id: string,
   ref: { conversationId?: string; matchId?: string },
 ) {
-  const member = { OR: [{ candidateId: id }, { employerId: id }] };
-  if (ref.conversationId) {
-    const row = await prisma.conversation.findFirst({
-      where: { id: ref.conversationId, matchId: ref.matchId, match: member },
-    });
-    if (!row) throw new ApiError(404, "Conversation not found.");
-    return row;
-  }
   const match = await prisma.match.findFirst({
-    where: { id: ref.matchId, ...member },
-    select: { id: true },
+    where: {
+      id: ref.matchId,
+      ...(ref.conversationId && {
+        conversations: { some: { id: ref.conversationId } },
+      }),
+      OR: [{ candidateId: id }, { employerId: id }],
+    },
+    select: { id: true, candidateId: true, employerId: true },
   });
-  if (!match) throw new ApiError(404, "Match not found.");
-  return prisma.conversation.upsert({
+  const otherId =
+    match?.candidateId === id ? match.employerId : match?.candidateId;
+  // A blocked chat looks the same as one that never existed.
+  if (!match || !otherId || (await isBlocked(prisma, id, otherId)))
+    throw new ApiError(404, "Conversation not found.");
+  const { id: conversationId } = await prisma.conversation.upsert({
     where: { matchId: match.id },
     create: { matchId: match.id },
     update: {},
   });
+  return { conversationId, matchId: match.id, otherId };
 }
 
 const query = thread
@@ -42,7 +46,7 @@ const query = thread
 export const GET = route(async (req) => {
   const { id } = await requireUser();
   const params = query.parse(Object.fromEntries(new URL(req.url).searchParams));
-  const { id: conversationId, matchId } = await conversation(id, params);
+  const { conversationId, matchId, otherId } = await conversation(id, params);
   const rows = await prisma.message.findMany({
     where: { conversationId },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -58,10 +62,15 @@ export const GET = route(async (req) => {
     },
     data: { readAt: new Date() },
   });
+  const other = await prisma.user.findUniqueOrThrow({
+    where: { id: otherId },
+    select: { deletedAt: true },
+  });
   return Response.json({
     ok: true,
     conversationId,
     matchId,
+    canMessage: !other.deletedAt,
     messages: items.reverse(),
     nextCursor,
   });
@@ -71,14 +80,22 @@ export const POST = route(async (req) => {
   const { id } = await requireUser();
   const data = await body(req, sendMessage);
   await limit("message", id, 30);
-  const { id: conversationId, matchId } = await conversation(id, data);
+  const { conversationId, matchId, otherId } = await conversation(id, data);
   const content = data.invite
     ? "Interview invite: " +
       data.invite.when +
       (data.invite.link ? "\nMeeting link: " + data.invite.link : "")
     : data.message!;
-  const message = await prisma.message.create({
-    data: { conversationId, senderId: id, body: content },
+  const message = await prisma.$transaction(async (tx) => {
+    const active = await lockPeople(tx, [id, otherId]);
+    if (!active.includes(id)) throw new ApiError(401, "Please sign in again.");
+    if (await isBlocked(tx, id, otherId))
+      throw new ApiError(404, "Conversation not found.");
+    if (!active.includes(otherId))
+      throw new ApiError(409, "This person deleted their account.");
+    return tx.message.create({
+      data: { conversationId, senderId: id, body: content },
+    });
   });
   return Response.json({ ok: true, conversationId, matchId, message });
 });
