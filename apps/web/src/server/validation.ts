@@ -41,6 +41,28 @@ export const verification = z.strictObject({
     .regex(/^[a-f0-9]{64}$/, "Invalid link. Request a new email."),
 });
 export const reset = verification.extend({ password });
+// The current password may predate today's rules, so only its size is checked.
+const currentPassword = z.string().min(1).max(1024);
+export const changePassword = z.strictObject({
+  currentPassword,
+  newPassword: password,
+});
+export const deleteAccount = z.strictObject({ password: currentPassword });
+export const person = z.strictObject({ userId: z.uuid() });
+export const report = z.strictObject({
+  targetType: z.enum(["user", "job", "message"]),
+  targetId: z.uuid(),
+  reason: z.enum([
+    "spam",
+    "scam",
+    "harassment",
+    "discrimination",
+    "fake",
+    "inappropriate",
+    "other",
+  ]),
+  note: text(2000).optional(),
+});
 export const profile = z.strictObject({
   profileMode: mode,
   candidate: z

@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/server/db";
 import { getSessionUser } from "@/server/auth";
+import { notBlocked } from "@/server/people";
 import { page, paginate, route } from "@/server/api";
 
 export const GET = route(async (req) => {
@@ -14,6 +15,7 @@ export const GET = route(async (req) => {
       ${
         user
           ? Prisma.sql`AND j."employerUserId" <> ${user.id}
+        AND ${notBlocked(user.id, Prisma.sql`j."employerUserId"`)}
         AND NOT EXISTS (SELECT 1 FROM "Swipe" s WHERE s."userId" = ${user.id}
           AND s."targetType" = 'job' AND s."targetId" = j.id)`
           : Prisma.empty

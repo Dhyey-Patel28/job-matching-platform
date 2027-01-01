@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/server/db";
 import { requireUser } from "@/server/auth";
 import { ApiError, body, route } from "@/server/api";
+import { isBlocked, lockPeople } from "@/server/people";
 import { swipe } from "@/server/validation";
 
 export const POST = route(async (req) => {
@@ -23,6 +24,15 @@ export const POST = route(async (req) => {
     const candidateId = onJob ? userId : targetId;
     if (employerId === candidateId)
       throw new ApiError(400, "You cannot swipe on yourself.");
+    const active = await lockPeople(tx, [employerId, candidateId]);
+    // Being blocked reads like any other unavailable job or person.
+    if (active.length < 2 || (await isBlocked(tx, employerId, candidateId)))
+      throw new ApiError(
+        409,
+        onJob
+          ? "This job is no longer available."
+          : "This candidate is no longer available.",
+      );
     // Both directions lock the same candidate before saving. Under READ COMMITTED
     // the second transaction then sees the first like, even on separate instances.
     const [candidate] = await tx.$queryRaw<{ userId: string }[]>`

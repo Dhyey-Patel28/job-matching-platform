@@ -35,8 +35,8 @@ export async function consumeLink(value: string, password?: string) {
   if (!record || record.used || record.expiresAt <= new Date()) throw invalid();
   const passwordHash = reset ? await bcrypt.hash(password, 12) : undefined;
 
+  const userId = record.userId;
   await prisma.$transaction(async (tx) => {
-    const userId = record.userId;
     // Serialize even different links for one account, then claim only a live token.
     await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
     const claim = {
@@ -57,4 +57,5 @@ export async function consumeLink(value: string, password?: string) {
         : { emailVerified: true },
     });
   });
+  return userId;
 }

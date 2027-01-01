@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { body, route } from "@/server/api";
 import { emailRequest } from "@/server/validation";
 import { issueLink } from "@/server/tokens";
@@ -9,9 +10,13 @@ export const POST = route(async (req) => {
   await limitAuth(req, "forgot-password", email);
   const user = await prisma.user.findUnique({
     where: { email },
-    select: { id: true, email: true, emailVerified: true },
+    select: { id: true, email: true },
   });
-  if (user) await issueLink(user, "reset");
+  // Sent after the answer, so neither its content nor its timing shows whether the
+  // account exists or whether mail is working. Failures are logged by the mailer.
+  after(async () => {
+    if (user) await issueLink(user, "reset").catch(() => {});
+  });
   return Response.json({
     ok: true,
     message: "If an account exists, check your inbox for the reset link.",

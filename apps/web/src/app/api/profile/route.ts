@@ -1,8 +1,9 @@
 // apps/web/src/app/api/profile/route.ts
-import { body, route } from "@/server/api";
+import { ApiError, body, route } from "@/server/api";
 import { profile } from "@/server/validation";
 import { prisma } from "@/server/db";
 import { requireUser } from "@/server/auth";
+import { lockPeople } from "@/server/people";
 
 type CandidateProfilePayload = {
   fullName: string;
@@ -10,6 +11,7 @@ type CandidateProfilePayload = {
   location: string;
   interests: string;
   resumeUrl: string;
+  openToWork: boolean;
 };
 
 type EmployerProfilePayload = {
@@ -18,6 +20,7 @@ type EmployerProfilePayload = {
   location: string;
   website: string;
   hiringFor: string;
+  isHiring: boolean;
 };
 
 function normalizeCandidate(
@@ -28,6 +31,7 @@ function normalizeCandidate(
         location: string | null;
         interests: string | null;
         resumeUrl: string | null;
+        openToWork: boolean;
       }
     | null
     | undefined,
@@ -39,6 +43,7 @@ function normalizeCandidate(
     location: db.location ?? "",
     interests: db.interests ?? "",
     resumeUrl: db.resumeUrl ?? "",
+    openToWork: db.openToWork,
   };
 }
 
@@ -50,6 +55,7 @@ function normalizeEmployer(
         location: string | null;
         website: string | null;
         hiringFor: string | null;
+        isHiring: boolean;
       }
     | null
     | undefined,
@@ -61,6 +67,7 @@ function normalizeEmployer(
     location: db.location ?? "",
     website: db.website ?? "",
     hiringFor: db.hiringFor ?? "",
+    isHiring: db.isHiring,
   };
 }
 
@@ -87,18 +94,23 @@ export const GET = route(async () => {
 export const POST = route(async (req) => {
   const { id } = await requireUser();
   const { profileMode, candidate, employer } = await body(req, profile);
-  const user = await prisma.user.update({
-    where: { id },
-    data: {
-      profileMode,
-      candidateProfile: candidate
-        ? { upsert: { create: candidate, update: candidate } }
-        : undefined,
-      employerProfile: employer
-        ? { upsert: { create: employer, update: employer } }
-        : undefined,
-    },
-    include,
+  const user = await prisma.$transaction(async (tx) => {
+    // A save that arrives while the account is being deleted must not restore it.
+    if (!(await lockPeople(tx, [id], true)).length)
+      throw new ApiError(401, "Please sign in again.");
+    return tx.user.update({
+      where: { id },
+      data: {
+        profileMode,
+        candidateProfile: candidate
+          ? { upsert: { create: candidate, update: candidate } }
+          : undefined,
+        employerProfile: employer
+          ? { upsert: { create: employer, update: employer } }
+          : undefined,
+      },
+      include,
+    });
   });
   return Response.json({
     ok: true,

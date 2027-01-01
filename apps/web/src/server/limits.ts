@@ -28,17 +28,39 @@ export async function limit(
       Math.max(1, row.retry),
     );
   if (Math.random() < 0.01)
-    await prisma.rateLimit.deleteMany({
-      where: { expiresAt: { lt: new Date() } },
-    });
+    // The database clock again: comparing with this server's clock could clear live limits.
+    await prisma.$executeRaw`DELETE FROM "RateLimit" WHERE "expiresAt" <= NOW()`;
+}
+
+// Only trust the proxy-supplied client identity on Vercel. Other hosts share a backstop.
+const sourceOf = (req: Request) =>
+  process.env.VERCEL === "1"
+    ? req.headers.get("x-vercel-forwarded-for")?.split(",")[0].trim() || null
+    : null;
+
+async function limitSource(req: Request, action: string) {
+  const ip = sourceOf(req);
+  await limit(action + "-source", ip || "shared", ip ? 40 : 200, 900);
+  return ip || "shared";
 }
 
 export async function limitAuth(req: Request, action: string, email: string) {
-  // Only trust the proxy-supplied client identity on Vercel. Other hosts share a backstop.
-  const ip =
-    process.env.VERCEL === "1"
-      ? req.headers.get("x-vercel-forwarded-for")?.split(",")[0].trim()
-      : null;
-  await limit(action + "-source", ip || "shared", ip ? 40 : 200, 900);
-  await limit(action, email, action === "login" ? 8 : 4, 900);
+  await limitSource(req, action);
+  await limit(action, email, 4, 900);
+}
+
+/**
+ * Sign-in attempts are counted per account and network. A browser that has signed in
+ * before (`device`) is counted alone, so strangers cannot lock the owner out of it.
+ */
+export async function limitLogin(
+  req: Request,
+  email: string,
+  device: string | null,
+) {
+  const source = await limitSource(req, "login");
+  if (device) return limit("login-device", email + ":" + device, 8, 900);
+  await limit("login", email + ":" + source, 8, 900);
+  // Slows guessing spread over many networks. A password reset still gets the owner in.
+  await limit("login-new-devices", email, 60, 900);
 }

@@ -1,9 +1,20 @@
 import { prisma } from "@/server/db";
+import { getSessionUser } from "@/server/auth";
 import { route } from "@/server/api";
 
 export const GET = route(async () => {
+  const me = await getSessionUser();
   const profiles = await prisma.employerProfile.findMany({
-    where: { user: { profileMode: { in: ["employer", "both"] } } },
+    where: {
+      user: {
+        profileMode: { in: ["employer", "both"] },
+        emailVerified: true,
+        ...(me && {
+          blocksMade: { none: { blockedId: me.id } },
+          blocksReceived: { none: { blockerId: me.id } },
+        }),
+      },
+    },
     select: {
       userId: true,
       companyName: true,
