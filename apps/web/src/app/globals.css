@@ -71,39 +71,36 @@ body {
   to { opacity: 0; transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) rotate(var(--r)) scale(1); }
 }
 
-/* The landing page film. The sky is painted here too, so the page looks right before the 3D scene is ready. */
-.film { position: relative; height: 330svh; background: #0a1230; color: #fff; }
+/* The landing page film. A picture of the opening sky is there from the start; the live scene fades in over it. */
+.film { position: relative; height: 520svh; background: #0a1230; color: #fff; }
 .film-stage {
-  position: sticky; top: 0; height: 100svh; overflow: hidden;
-  background: linear-gradient(#0a1230, #2b3a7c 40%, #6d5595 60%, #d06f73 75%, #ff9660 90%);
+  position: sticky; top: 0; height: 100lvh; overflow: hidden;
+  background: linear-gradient(#1c1f63, #3a2f72 35%, #6e4280 58%, #dd7178 85%, #ff9160);
 }
-.film-canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 900ms ease-out; }
+.film-sky, .film-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.film-sky { object-fit: cover; }
+.film-canvas { opacity: 0; transition: opacity 900ms ease-out; }
 .film-canvas[data-ready] { opacity: 1; }
 /* Captions overlap, so only their buttons take clicks. */
-.film-words { position: absolute; z-index: 1; pointer-events: none; text-wrap: balance; text-shadow: 0 0 2.5rem rgb(8 14 38 / 0.55); }
+/* The evening sky before the scene beside the signed-out forms is ready. */
+.evening { background: linear-gradient(#10175a, #4a2c7d 45%, #b4577f 70%, #1a1c45 86%, #0a1230); }
+.film-words { position: absolute; z-index: 1; pointer-events: none; text-wrap: balance; }
 .film-words:not([data-scene-at="0"]) { opacity: 0; }
 .film-open { inset: clamp(5.5rem, 14svh, 9rem) 1.25rem auto; text-align: center; }
 .film-open > :is(h1, h2) { max-width: 9.5em; margin-inline: auto; }
 .film-open > .film-line { margin-inline: auto; }
 .film-left, .film-right { inset: clamp(5.5rem, 13svh, 8rem) 1.25rem auto; }
-/* A soft shade behind captions that sit on a wall. */
-.film-left::before, .film-right::before {
-  content: ""; position: absolute; z-index: -1; inset: -9rem -1.25rem -4rem;
-  background: linear-gradient(rgb(10 18 48 / 0.85) 65%, transparent);
-}
-.film-line { margin-top: 1.1rem; max-width: 34ch; font-size: clamp(1.125rem, 1.5vw, 1.4rem); font-weight: 500; line-height: 1.4; }
+.film-line { margin-top: 1.1rem; max-width: 44ch; font-size: clamp(1.125rem, 1.5vw, 1.4rem); font-weight: 500; line-height: 1.4; text-shadow: 0 0 1.25rem rgb(8 14 38 / 0.6); }
 .film-button {
   pointer-events: auto;
   display: inline-flex; align-items: center; min-height: 3.25rem; padding-inline: 1.6rem; border-radius: 99rem;
   font-size: 1.0625rem; font-weight: 700; text-shadow: none; transition: background-color 160ms;
 }
-@media (max-height: 30rem) { .film-open { top: 4.5rem; } .film-open > .film-line { display: none; } }
+@media (max-height: 30rem) { .film-open { top: 4.5rem; } .film-open > h1 + .film-line { display: none; } }
 .film-button:focus-visible { outline-color: #fff; }
 @media (min-width: 48rem) and (min-aspect-ratio: 85/100) {
   .film-left, .film-right { inset: 0 auto 0 clamp(2rem, 6vw, 7rem); width: 38vw; display: flex; flex-direction: column; justify-content: center; }
   .film-right { inset: 0 clamp(2rem, 6vw, 7rem) 0 auto; }
-  .film-left::before { inset: 0 -4vw 0 -7rem; background: linear-gradient(90deg, rgb(10 18 48 / 0.75), transparent); }
-  .film-right::before { inset: 0 -7rem 0 -4vw; background: linear-gradient(270deg, rgb(10 18 48 / 0.75), transparent); }
 }
 
 @keyframes chip-in { from { scale: 0.6; } }

@@ -9,6 +9,7 @@
     "lint": "eslint",
     "typecheck": "prisma generate && next typegen && tsc --noEmit",
     "test": "node --test \"tests/*.test.mjs\"",
+    "bake:film": "node scripts/bake-film.mjs",
     "seed:local": "node prisma/seed-local.mjs"
   },
   "dependencies": {
@@ -35,7 +36,9 @@
     "@types/three": "^0.188.0",
     "eslint": "^9",
     "eslint-config-next": "15.5.31",
+    "meshoptimizer": "^1.1.1",
     "prisma": "^6.19.3",
+    "sharp": "^0.35.6",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

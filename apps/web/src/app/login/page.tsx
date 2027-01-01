@@ -12,6 +12,7 @@ export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [remember, setRemember] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [unverified, setUnverified] = useState(false);
@@ -22,7 +23,7 @@ export default function LoginPage() {
     setError("");
     setUnverified(false);
     try {
-      await api("/api/auth/login", { body: { email, password } });
+      await api("/api/auth/login", { body: { email, password, remember } });
       router.replace("/discover");
     } catch (failure) {
       setError(messageOf(failure));
@@ -44,6 +45,10 @@ export default function LoginPage() {
         )}
         <Field label="Email" type="email" autoComplete="email" required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
         <Field label="Password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+        <label className="flex min-h-11 w-fit cursor-pointer items-center gap-3 font-medium">
+          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="size-5 accent-ink" />
+          Keep me signed in
+        </label>
         <Button type="submit" size="lg" className="w-full" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</Button>
       </form>
       <div className="mt-5 flex flex-wrap justify-between gap-x-6">
