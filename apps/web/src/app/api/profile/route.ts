@@ -107,6 +107,8 @@ export const GET = route(async () => {
   return Response.json({
     ok: true,
     profile: format(user),
+    // A visit has a made-up address that nobody can use.
+    email: visitKey ? "" : user.email,
     visiting: visitKey ? (user.role === "recruiter" ? "employer" : "candidate") : null,
   });
 });

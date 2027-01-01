@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { isHiring, isLooking, needsProfile, useSession } from "@/components/AppShell";
 import CandidateCard, { type Candidate } from "@/components/CandidateCard";
 import JobCard, { type Job } from "@/components/JobCard";
+import SafetyDialog, { MoreButton, type SafetyTarget } from "@/components/SafetyDialog";
 import MatchMoment, { type Side } from "@/components/MatchMoment";
 import SwipeDeck, { type SwipeDirection } from "@/components/SwipeDeck";
 import Button from "@/components/ui/Button";
@@ -20,7 +21,7 @@ const isJob = (item: Item): item is Job => "title" in item;
 const nameOf = (item: Item) => (isJob(item) ? `${item.title} at ${item.company}` : item.name);
 
 function Deck({ tab, onMatch }: { tab: Tab; onMatch: (match: { id: string; theirs: Side }) => void }) {
-  const { profile, visiting, explain } = useSession();
+  const { profile, visiting, explain, refreshMatches } = useSession();
   const [items, setItems] = useState<Item[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -62,6 +63,10 @@ function Deck({ tab, onMatch }: { tab: Tab; onMatch: (match: { id: string; their
       });
     }
   }, [onMatch]);
+  const [safety, setSafety] = useState<SafetyTarget | null>(null);
+  const targetOf = (item: Item): SafetyTarget | null =>
+    !isJob(item) ? { userId: item.id, name: item.name } : item.employerId ? { userId: item.employerId, name: item.company, job: item } : null;
+  const hide = (userId: string) => setItems((list) => list?.filter((item) => targetOf(item)?.userId !== userId) ?? null);
   const drop = useCallback((item: Item) => setItems((list) => list?.filter((i) => i.id !== item.id) ?? null), []);
 
   if (error) {
@@ -89,12 +94,17 @@ function Deck({ tab, onMatch }: { tab: Tab; onMatch: (match: { id: string; their
   }
   const me: PersonSide | undefined = isLooking(profile) && profile.candidate ? { ...profile.candidate, skills: toSkills(profile.candidate.interests) } : undefined;
   return (
+    <>
     <SwipeDeck
       items={items}
       name={nameOf}
       explain={explain}
       onSwipe={swipe}
       onDone={drop}
+      menu={(item) => {
+        const target = targetOf(item);
+        return target && <MoreButton name={target.name} onClick={() => setSafety(target)} className="bg-[#0a1230]/60 text-white hover:bg-[#0a1230]/85 focus-visible:outline-white focus-visible:-outline-offset-4" />;
+      }}
       footer={!visiting && !(isHiring(profile) && isLooking(profile)) && (
         <p className="text-center">
           <Link href={isLooking(profile) ? "/profile?also=hiring" : "/profile?also=looking"} className="inline-flex min-h-11 items-center px-3 text-sm font-semibold underline underline-offset-4">
@@ -104,6 +114,8 @@ function Deck({ tab, onMatch }: { tab: Tab; onMatch: (match: { id: string; their
       )}
       render={(item) => (isJob(item) ? <JobCard readable job={item} me={me} /> : <CandidateCard readable candidate={item} jobs={jobs} />)}
     />
+    {safety && <SafetyDialog target={safety} onBlocked={() => { hide(safety.userId); void refreshMatches(); }} onClose={() => setSafety(null)} />}
+    </>
   );
 }
 

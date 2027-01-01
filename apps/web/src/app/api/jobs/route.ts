@@ -40,6 +40,8 @@ export const GET = route(async (req) => {
     jobs: jobs.map((j) => ({
       id: j.id,
       title: j.title,
+      // Who to block. Signed-out readers have no use for it.
+      employerId: user ? j.employerUserId : undefined,
       company: j.employer.companyName || "Unnamed company",
       location: j.location || j.employer.location || "Location unspecified",
       tags: j.tags,

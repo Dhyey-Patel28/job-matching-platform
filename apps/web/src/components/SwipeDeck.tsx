@@ -9,10 +9,12 @@ const interactive = (target: EventTarget | null) =>
   target instanceof Element && !!target.closest("a, button, input, select, textarea, [role=button]");
 
 /** Drag, use the buttons, or press the arrow keys. A card only leaves for good once its swipe is saved. */
-export default function SwipeDeck<T extends { id: string }>({ items, name, render, onSwipe, onDone, explain, footer }: {
+export default function SwipeDeck<T extends { id: string }>({ items, name, render, menu, onSwipe, onDone, explain, footer }: {
   items: T[];
   name: (item: T) => string;
   render: (item: T) => React.ReactNode;
+  /** Sits in the corner of the top card. */
+  menu?: (item: T) => React.ReactNode;
   onSwipe: (direction: SwipeDirection, item: T) => Promise<void>;
   onDone: (item: T) => void;
   explain: (error: unknown) => string;
@@ -116,6 +118,7 @@ export default function SwipeDeck<T extends { id: string }>({ items, name, rende
             {render(item)}
             {i === 0 && (
               <>
+                {menu && <div className="absolute right-2.5 top-2.5">{menu(item)}</div>}
                 <span aria-hidden="true" className={`${word} left-4 bg-like`} style={{ opacity: "var(--like, 0)" }}>Like</span>
                 <span aria-hidden="true" className={`${word} right-4 bg-pass`} style={{ opacity: "var(--pass, 0)" }}>Pass</span>
               </>
