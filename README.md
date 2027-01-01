@@ -1,4 +1,6 @@
-# Class Project – Job Matching Platform
+# Pairoq
+
+A job matching app where candidates and employers see each other one at a time, and can only talk when both say yes.
 
 A clean starter repo configured for a 6-person class team. It includes:
 - Protected `main` branch, PR reviews, and CI placeholder

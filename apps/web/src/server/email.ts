@@ -1,3 +1,4 @@
+import { APP_NAME } from "@/lib/brand";
 import nodemailer from "nodemailer";
 import { ApiError } from "./api";
 
@@ -45,11 +46,11 @@ export async function sendLink(
     });
     const action = verify ? "Verify your email" : "Reset your password";
     const result = await transport.sendMail({
-      from: EMAIL_FROM || `"Job Fair Match" <${SMTP_USER}>`,
+      from: EMAIL_FROM || `"${APP_NAME}" <${SMTP_USER}>`,
       to: { name: "", address: email },
-      subject: action + " for Job Fair Match",
+      subject: `${action} for ${APP_NAME}`,
       text: [
-        action + " for Job Fair Match using the link below.",
+        `${action} for ${APP_NAME} using the link below.`,
         link.href,
         "This link expires in " + (verify ? "24 hours." : "one hour."),
         "If you did not request this, you can ignore this email.",
