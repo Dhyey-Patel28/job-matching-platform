@@ -1,94 +1,63 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
+import AuthFrame, { authLink } from "@/components/AuthFrame";
+import Button from "@/components/ui/Button";
+import { Field, Notice } from "@/components/ui/Field";
+import { api, messageOf } from "@/lib/api";
 
 export default function VerificationForm({ token }: { token?: string }) {
   const [resending, setResending] = useState(!token);
+  const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState("");
+  const [note, setNote] = useState<{ good: boolean; text: string } | null>(null);
   const [verified, setVerified] = useState(false);
 
+  // Confirming takes a click, so mail scanners that open links can't use the token up.
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setNote(null);
+    try {
+      const data = await api<{ message?: string }>(
+        resending ? "/api/auth/resend-verification" : "/api/auth/verify-email",
+        { body: resending ? { email } : { token } },
+      );
+      if (resending) setNote({ good: true, text: data.message ?? "Check your email for the link." });
+      else setVerified(true);
+    } catch (failure) {
+      setNote({ good: false, text: messageOf(failure) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (verified) {
+    return (
+      <AuthFrame title="Email confirmed" intro="Sign in and fill in your profile.">
+        <Link href="/login" className={authLink}>Go to sign in</Link>
+      </AuthFrame>
+    );
+  }
   return (
-    <>
-      <h1 className="text-xl font-semibold">
-        {resending ? "Request a verification email" : "Verify your email"}
-      </h1>
-      {!verified && (
-        <form
-          className="my-4 space-y-4"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const email = new FormData(e.currentTarget).get("email");
-            setBusy(true);
-            setStatus("");
-            try {
-              const response = await fetch(
-                resending
-                  ? "/api/auth/resend-verification"
-                  : "/api/auth/verify-email",
-                {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify(resending ? { email } : { token }),
-                },
-              );
-              const data = await response.json();
-              setStatus(data.ok ? data.message : data.error);
-              if (data.ok && !resending) setVerified(true);
-            } catch {
-              setStatus("Could not reach the service. Please try again.");
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          {resending ? (
-            <label className="block">
-              Account email
-              <input
-                required
-                name="email"
-                type="email"
-                autoComplete="email"
-                maxLength={254}
-                className="mt-1 block w-full rounded-lg border p-3"
-              />
-            </label>
-          ) : (
-            <p>Confirm that you created this account to finish signing up.</p>
-          )}
-          <button
-            disabled={busy}
-            className="rounded-xl bg-slate-900 px-4 py-3 font-semibold text-white"
-          >
-            {busy
-              ? "Please wait…"
-              : resending
-                ? "Resend verification email"
-                : "Verify my email"}
-          </button>
-          {!resending && (
-            <button
-              className="block underline"
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setResending(true);
-                setStatus("");
-              }}
-            >
-              Request another link
-            </button>
-          )}
-        </form>
-      )}
-      <p className="my-4" role="status">
-        {status}
-      </p>
-      <Link className="underline" href="/">
-        Return to Job Fair Match
-      </Link>
-    </>
+    <AuthFrame
+      title={resending ? "Get a new link" : "Confirm your email"}
+      intro={resending ? "Enter your account’s email and we’ll send another verification link." : "One click and your account is ready."}
+    >
+      <form onSubmit={submit} className="space-y-5">
+        {note && <Notice tone={note.good ? "good" : "error"}>{note.text}</Notice>}
+        {resending && <Field label="Email" type="email" autoComplete="email" required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />}
+        <Button type="submit" size="lg" className="w-full" disabled={busy}>
+          {busy ? "One moment…" : resending ? "Send verification email" : "Confirm my email"}
+        </Button>
+      </form>
+      <div className="mt-5 flex flex-wrap justify-between gap-x-6">
+        {!resending && (
+          <button type="button" className={authLink} onClick={() => { setResending(true); setNote(null); }}>Send a new link</button>
+        )}
+        <Link href="/login" className={authLink}>Back to sign in</Link>
+      </div>
+    </AuthFrame>
   );
 }

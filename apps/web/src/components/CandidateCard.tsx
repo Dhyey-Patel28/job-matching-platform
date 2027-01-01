@@ -1,17 +1,4 @@
-// src/components/CandidateCard.tsx
-"use client";
-
-import Link from "next/link";
-import Card from "./Card";
-
-function initials(name: string) {
-  return name
-    .split(/\s+/)
-    .map((s) => s[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
-}
+import Card, { Facts, Skills } from "./Card";
 
 export type Candidate = {
   id: string;
@@ -22,79 +9,46 @@ export type Candidate = {
   resumeUrl?: string;
 };
 
-export default function CandidateCard({ candidate }: { candidate: Candidate }) {
-  const hasResume = Boolean(candidate.resumeUrl);
+export default function CandidateCard({ candidate, readable }: { candidate: Candidate; readable?: boolean }) {
+  // Interests is free text. Treat it as a skill list only when it reads like one.
+  const parts = (candidate.interests ?? "").split(",").map((part) => part.trim()).filter(Boolean);
+  const isList = parts.length > 0 && parts.every((part) => part.length <= 40);
+  const resume = /^https?:\/\//i.test(candidate.resumeUrl ?? "") ? candidate.resumeUrl : null;
 
   return (
-    <Card className="flex h-full flex-col p-4 md:p-5">
-      {/* Header */}
-      <div className="flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-500 text-sm font-semibold text-white">
-          {initials(candidate.name || "Candidate")}
-        </div>
-        <div className="min-w-0">
-          <h3 className="truncate text-sm font-semibold text-gray-900">
-            {candidate.name || "Anonymous candidate"}
-          </h3>
-          {candidate.headline && (
-            <p className="mt-0.5 line-clamp-2 text-xs text-gray-600">
-              {candidate.headline}
-            </p>
-          )}
-        </div>
-      </div>
+    <Card kind="candidate" seed={candidate.name} readable={readable}>
+      <h3 className="type-badge text-2xl [overflow-wrap:anywhere] sm:text-[1.75rem]">
+        {candidate.name || "Candidate"}
+      </h3>
+      {candidate.headline && (
+        <p className="mt-1.5 text-base font-medium text-ink-soft [overflow-wrap:anywhere]">
+          {candidate.headline}
+        </p>
+      )}
 
-      {/* Body */}
-      <div className="mt-4 space-y-3 text-xs text-gray-700">
-        {candidate.location && (
-          <p className="flex items-center gap-1">
-            <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500" />
-            <span className="font-medium text-gray-800">Location:</span>{" "}
-            <span className="text-gray-700">{candidate.location}</span>
-          </p>
-        )}
+      {candidate.interests && !isList && (
+        <p className="mt-4 whitespace-pre-line text-[0.9375rem] leading-relaxed [overflow-wrap:anywhere]">
+          {candidate.interests}
+        </p>
+      )}
+      {!candidate.headline && !candidate.interests && (
+        <p className="mt-4 text-[0.9375rem] text-ink-soft">This person hasn’t added details yet.</p>
+      )}
 
-        {candidate.interests && (
-          <p className="text-[11px] leading-snug text-gray-600">
-            <span className="font-medium text-gray-800">Interests:</span>{" "}
-            {candidate.interests}
-          </p>
-        )}
-
-        {!candidate.headline && !candidate.interests && (
-          <p className="text-[11px] leading-snug text-gray-500">
-            This candidate hasn&apos;t added much detail yet, but you can still
-            save or reach out after they complete their profile.
-          </p>
-        )}
-      </div>
-
-      {/* Footer actions */}
-      <div className="mt-auto flex items-center justify-between pt-4">
-        <span className="text-xs text-gray-400">Candidate profile</span>
-        <div className="flex gap-2">
-          {hasResume && candidate.resumeUrl ? (
-            <Link
-              href={candidate.resumeUrl}
+      <div className="mt-auto space-y-4 pt-5">
+        {isList && <Skills items={[...new Set(parts)]} />}
+        <div className="border-t border-line pt-4">
+          <Facts items={[["Location", candidate.location]]} />
+          {resume && (
+            <a
+              href={resume}
               target="_blank"
               rel="noopener noreferrer"
-              className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:shadow-sm active:translate-y-px"
-              onClick={(e) => e.stopPropagation()}
+              className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4"
             >
-              View résumé
-            </Link>
-          ) : (
-            <span className="rounded-lg border border-dashed border-gray-200 px-3 py-1.5 text-[11px] text-gray-400">
-              Résumé not uploaded
-            </span>
+              Open résumé
+            </a>
           )}
-          <button
-            className="rounded-lg bg-gray-900 px-3 py-1.5 text-xs font-medium text-white hover:shadow-sm active:translate-y-px"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={() => console.log("Save candidate", candidate.id)}
-          >
-            Save
-          </button>
         </div>
       </div>
     </Card>

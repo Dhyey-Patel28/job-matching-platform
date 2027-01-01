@@ -1,116 +1,42 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import AppBackground from "@/components/AppBackground";
+import { useState, type FormEvent } from "react";
+import AuthFrame, { authLink } from "@/components/AuthFrame";
+import Button from "@/components/ui/Button";
+import { Field, Notice } from "@/components/ui/Field";
+import { api, messageOf } from "@/lib/api";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState("");
 
-  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
-    setSubmitting(true);
-    setMessage(null);
-    setError(null);
-
+    setBusy(true);
+    setSent(false);
+    setError("");
     try {
-      const res = await fetch("/api/auth/forgot-password", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
-      });
-
-      const data = await res.json().catch(() => null);
-
-      if (!res.ok || !data?.ok) {
-        throw new Error(data?.error ?? "Something went wrong.");
-      }
-
-      setMessage(
-        "If an account exists for that email, you'll receive a reset link shortly.",
-      );
-
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not process request. Please try again.");
+      await api("/api/auth/forgot-password", { body: { email } });
+      setSent(true);
+    } catch (failure) {
+      setError(messageOf(failure));
     } finally {
-      setSubmitting(false);
+      setBusy(false);
     }
   };
 
   return (
-    <main className="relative min-h-screen overflow-hidden">
-      <AppBackground />
-      <div className="grid min-h-screen place-items-center px-4">
-        <div className="relative w-[min(500px,92vw)]">
-          <div className="absolute -inset-2 rounded-3xl bg-white/10 blur-2xl" />
-          <div className="relative rounded-3xl bg-white/10 p-8 backdrop-blur-xl ring-1 ring-white/20 shadow-[0_20px_60px_rgba(0,0,0,.25)]">
-            {/* Brand row */}
-            <div className="mb-6 flex items-center gap-3">
-              <div className="grid h-9 w-9 place-items-center rounded-xl bg-white text-xl font-black text-gray-900 shadow-sm">
-                J
-              </div>
-              <div className="text-sm font-medium text-white/90">
-                Job Matching Platform
-              </div>
-            </div>
-
-            <h1 className="text-xl font-semibold text-white">
-              Forgot your password?
-            </h1>
-            <p className="mt-1 text-sm text-white/80">
-              Enter the email you used to sign up. We&apos;ll send you a link to
-              reset your password.
-            </p>
-
-            <form
-              onSubmit={handleSubmit}
-              className="mt-6 space-y-4"
-              noValidate
-            >
-              <div>
-                <label className="mb-1 block text-xs font-medium text-white/80">
-                  Email
-                </label>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                  className="w-full rounded-lg border border-white/20 bg-white/90 px-3 py-2 text-sm text-gray-900 placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-white/40"
-                  placeholder="you@example.com"
-                />
-              </div>
-
-              {error && (
-                <p className="text-xs font-medium text-rose-100">{error}</p>
-              )}
-              {message && (
-                <p className="text-xs font-medium text-emerald-100">
-                  {message}
-                </p>
-              )}
-
-
-              <button
-                type="submit"
-                disabled={submitting}
-                className="mt-2 inline-flex w-full items-center justify-center rounded-xl bg-white px-4 py-2 text-sm font-semibold text-gray-900 shadow-sm transition hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60 active:translate-y-px"
-              >
-                {submitting ? "Sending link…" : "Send reset link"}
-              </button>
-            </form>
-
-            <div className="mt-4 text-center text-xs text-white/80">
-              <Link href="/" className="font-medium underline">
-                Back to login
-              </Link>
-            </div>
-          </div>
-        </div>
-      </div>
-    </main>
+    <AuthFrame title="Reset your password" intro="Enter your account’s email and we’ll send you a link to choose a new password.">
+      <form onSubmit={submit} className="space-y-5">
+        {error && <Notice>{error}</Notice>}
+        {sent && <Notice tone="good">If {email} has an account, the link is on its way. Check your spam folder too.</Notice>}
+        <Field label="Email" type="email" autoComplete="email" required maxLength={254} value={email} onChange={(e) => { setEmail(e.target.value); setSent(false); }} />
+        <Button type="submit" size="lg" className="w-full" disabled={busy}>{busy ? "Sending link…" : "Send reset link"}</Button>
+      </form>
+      <Link href="/login" className={`${authLink} mt-5`}>Back to sign in</Link>
+    </AuthFrame>
   );
 }

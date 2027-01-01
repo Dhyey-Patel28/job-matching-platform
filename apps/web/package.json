@@ -19,6 +19,7 @@
     "nodemailer": "^11.4.1",
     "react": "19.1.10",
     "react-dom": "19.1.10",
+    "three": "^0.188.0",
     "zod": "^4.1.0"
   },
   "devDependencies": {
@@ -30,6 +31,7 @@
     "@types/nodemailer": "^8.0.2",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/three": "^0.188.0",
     "eslint": "^9",
     "eslint-config-next": "15.5.31",
     "prisma": "^6.19.3",
