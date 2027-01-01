@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/server/db";
 import { getSessionUser } from "@/server/auth";
 import { notBlocked } from "@/server/people";
+import { inReach } from "@/server/visit";
 import { page, paginate, route } from "@/server/api";
 
 export const GET = route(async (req) => {
@@ -12,6 +13,7 @@ export const GET = route(async (req) => {
     SELECT j.id FROM "Job" j JOIN "User" owner ON owner.id = j."employerUserId"
     WHERE j.status = 'open' AND j."isPublic" AND owner."emailVerified"
       AND owner."profileMode" IN ('employer','both')
+      AND ${inReach(user, Prisma.sql`owner`)}
       ${
         user
           ? Prisma.sql`AND j."employerUserId" <> ${user.id}

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
+import TryIt from "@/components/TryIt";
 import AuthFrame, { authLink } from "@/components/AuthFrame";
 import Button from "@/components/ui/Button";
 import { Choice, Field, Notice } from "@/components/ui/Field";
@@ -56,6 +57,7 @@ export default function RegisterForm({ start }: { start: ProfileMode }) {
         <Button type="submit" size="lg" className="w-full" disabled={busy}>{busy ? "Creating account…" : "Create account"}</Button>
       </form>
       <p className="mt-5">Already have one? <Link href="/login" className={authLink}>Sign in</Link></p>
+      <p className="mt-4 border-t border-line pt-4">Just looking? <TryIt as={mode === "employer" ? "employer" : "candidate"} className={authLink}>Try it without an account</TryIt></p>
     </AuthFrame>
   );
 }

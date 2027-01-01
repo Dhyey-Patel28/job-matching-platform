@@ -1,5 +1,6 @@
 import { prisma } from "@/server/db";
 import { getSessionUser } from "@/server/auth";
+import { reachable } from "@/server/visit";
 import { route } from "@/server/api";
 
 export const GET = route(async () => {
@@ -9,6 +10,7 @@ export const GET = route(async () => {
       user: {
         profileMode: { in: ["employer", "both"] },
         emailVerified: true,
+        ...reachable(me),
         ...(me && {
           blocksMade: { none: { blockedId: me.id } },
           blocksReceived: { none: { blockerId: me.id } },

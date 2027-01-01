@@ -71,7 +71,7 @@ const things: Record<Trade, [ReactNode, ReactNode]> = {
  * A lit window at dusk: a shop front for a job, a home for a person.
  * `--like` and `--pass` (0 to 1), set by the deck on a parent, turn the light up or out.
  */
-export default function WindowArt({ kind, seed, about, close = false, className = "" }: {
+export default function WindowArt({ kind, seed, about, close = false, whole = false, className = "" }: {
   kind: "job" | "candidate";
   /** Name the colors come from, so each company or person keeps its own. */
   seed: string;
@@ -79,6 +79,8 @@ export default function WindowArt({ kind, seed, about, close = false, className 
   about: string;
   /** Step up to the glass, for small pictures. */
   close?: boolean;
+  /** Never crop the window. The wall carries on to fill a wide, low space. */
+  whole?: boolean;
   className?: string;
 }) {
   const id = useId().replace(/[^\w]/g, "");
@@ -93,7 +95,7 @@ export default function WindowArt({ kind, seed, about, close = false, className 
   const floor = y + h;
 
   return (
-    <svg viewBox={!close ? "0 0 352 168" : job ? "34 32 116 112" : "84 10 184 136"} preserveAspectRatio="xMidYMid slice" aria-hidden="true" className={className}>
+    <svg viewBox={!close ? "0 0 352 168" : job ? "34 32 116 112" : "84 10 184 136"} preserveAspectRatio={whole ? "xMidYMid meet" : "xMidYMid slice"} overflow={whole ? "visible" : "hidden"} aria-hidden="true" className={className}>
       <defs>
         <linearGradient id={`${id}room`} x1="0" y1="0" x2="0" y2="1"><stop stopColor="#ffdf95" /><stop offset=".6" stopColor="#ffb75c" /><stop offset="1" stopColor="#ec8a45" /></linearGradient>
         <radialGradient id={`${id}lamp`}><stop stopColor="#fffbe8" /><stop offset=".18" stopColor="#fff0bd" stopOpacity=".85" /><stop offset="1" stopColor="#ffdf95" stopOpacity="0" /></radialGradient>
@@ -103,8 +105,8 @@ export default function WindowArt({ kind, seed, about, close = false, className 
         <clipPath id={`${id}glass`}><rect x={x} y={y} width={w} height={h} /></clipPath>
       </defs>
 
-      <rect width="352" height="168" fill={url("wall")} />
-      <rect width="352" height="168" fill={url("brick")} />
+      <rect x="-400" width="1152" height="168" fill={url("wall")} />
+      <rect x="-400" width="1152" height="168" fill={url("brick")} />
       <ellipse cx="176" cy={y + h / 2} rx={w * 0.72} ry={h * 1.05} fill={url("spill")} style={{ opacity: "calc(.5 + .5 * var(--like, 0) - .5 * var(--pass, 0))" }} />
       {!job && [-64, 316].map((side) => (
         <g key={side}>
@@ -151,7 +153,7 @@ export default function WindowArt({ kind, seed, about, close = false, className 
           <path d="M126 50V144M226 50V144" stroke="#2a1d3a" strokeWidth="4" />
           <rect x={x} y={y} width={w} height={h} fill="none" stroke="#2a1d3a" strokeWidth="6" />
           <path d="M18 144H334V151H18Z" fill="#3b2a4c" />
-          <rect y="151" width="352" height="17" fill="#22224a" />
+          <rect x="-400" y="151" width="1152" height="17" fill="#22224a" />
           <ellipse cx="176" cy="157" rx="160" ry="15" fill={url("spill")} style={{ opacity: "calc(.75 + .25 * var(--like, 0) - .7 * var(--pass, 0))" }} />
           <path d="M14 36H338V54H14Z" fill="#0b0c24" opacity=".35" transform="translate(0 9)" />
           {Array.from({ length: 12 }, (_, i) => {

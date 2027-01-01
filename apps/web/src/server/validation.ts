@@ -37,6 +37,7 @@ export const login = emailRequest.extend({
   password: z.string().min(1).max(1024),
   remember: z.boolean().optional(),
 });
+export const visit = z.strictObject({ as: z.enum(["candidate", "employer"]) });
 export const verification = z.strictObject({
   token: z
     .string()

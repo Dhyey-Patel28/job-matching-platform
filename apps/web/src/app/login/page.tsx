@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import TryIt from "@/components/TryIt";
 import AuthFrame, { authLink } from "@/components/AuthFrame";
 import Button from "@/components/ui/Button";
 import { Field, Notice } from "@/components/ui/Field";
@@ -55,6 +56,7 @@ export default function LoginPage() {
         <Link href="/register" className={authLink}>Create an account</Link>
         <Link href="/forgot-password" className={authLink}>Forgot your password?</Link>
       </div>
+      <p className="mt-4 border-t border-line pt-4">Just looking? <TryIt className={authLink}>Try it without an account</TryIt></p>
     </AuthFrame>
   );
 }

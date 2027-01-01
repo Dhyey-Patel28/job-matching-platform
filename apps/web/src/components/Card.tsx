@@ -16,8 +16,8 @@ export default function Card({ kind, seed, about, sign, example, readable = fals
 }) {
   return (
     <div className={`flex h-full flex-col overflow-hidden rounded-card bg-white text-ink shadow-card ${className}`}>
-      <div className="relative h-40 shrink-0 overflow-hidden bg-[#171736] sm:h-44">
-        <WindowArt kind={kind} seed={seed} about={about} className="absolute inset-0 h-full w-full" />
+      <div className="relative h-40 shrink-0 overflow-hidden bg-[#171736] sm:h-44 [@media(max-height:53rem)]:h-32">
+        <WindowArt kind={kind} seed={seed} about={about} whole className="absolute inset-0 h-full w-full" />
         {example && <p className="absolute bottom-3 right-3 rounded-full bg-white/90 px-2.5 py-0.5 text-xs font-semibold text-ink">Example</p>}
         {sign && (
           <p aria-hidden="true" className="absolute inset-x-6 top-0 flex h-[17%] items-center justify-center truncate text-sm font-semibold tracking-wide text-[#ffe9bd] [text-shadow:0_0_0.75rem_rgb(255_190_100/0.8)]">
@@ -27,7 +27,7 @@ export default function Card({ kind, seed, about, sign, example, readable = fals
       </div>
       <div
         {...(readable ? { tabIndex: 0, role: "region", "aria-label": "Details" } : {})}
-        className={`flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5 *:shrink-0 sm:px-6 ${readable ? "-outline-offset-4 pb-8 [mask-image:linear-gradient(#000_calc(100%-1.75rem),transparent)]" : ""}`}
+        className={`flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5 [@media(max-height:53rem)]:gap-3 [@media(max-height:53rem)]:pt-4 *:shrink-0 sm:px-6 ${readable ? "-outline-offset-4 pb-8 [mask-image:linear-gradient(#000_calc(100%-1.75rem),transparent)]" : ""}`}
       >
         {children}
         {example && <p className="text-sm text-ink-soft">Example {kind === "job" ? "job" : "person"}, made up to show how {kind === "job" ? "listings" : "profiles"} look.</p>}

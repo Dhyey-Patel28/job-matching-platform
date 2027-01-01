@@ -11,6 +11,7 @@ import SwipeDeck, { type SwipeDirection } from "@/components/SwipeDeck";
 import Button from "@/components/ui/Button";
 import { Choice } from "@/components/ui/Field";
 import type { PersonSide } from "@/lib/fit";
+import { chatHref, chatNames } from "@/lib/chats";
 import { api, toSkills } from "@/lib/api";
 
 type Tab = "jobs" | "candidates";
@@ -19,7 +20,7 @@ const isJob = (item: Item): item is Job => "title" in item;
 const nameOf = (item: Item) => (isJob(item) ? `${item.title} at ${item.company}` : item.name);
 
 function Deck({ tab, onMatch }: { tab: Tab; onMatch: (match: { id: string; theirs: Side }) => void }) {
-  const { profile, explain } = useSession();
+  const { profile, visiting, explain } = useSession();
   const [items, setItems] = useState<Item[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -94,7 +95,7 @@ function Deck({ tab, onMatch }: { tab: Tab; onMatch: (match: { id: string; their
       explain={explain}
       onSwipe={swipe}
       onDone={drop}
-      footer={!(isHiring(profile) && isLooking(profile)) && (
+      footer={!visiting && !(isHiring(profile) && isLooking(profile)) && (
         <p className="text-center">
           <Link href={isLooking(profile) ? "/profile?also=hiring" : "/profile?also=looking"} className="inline-flex min-h-11 items-center px-3 text-sm font-semibold underline underline-offset-4">
             {isLooking(profile) ? "Hiring too? Post a job" : "Looking for work too?"}
@@ -107,7 +108,7 @@ function Deck({ tab, onMatch }: { tab: Tab; onMatch: (match: { id: string; their
 }
 
 export default function DiscoverPage() {
-  const { profile, refreshMatches } = useSession();
+  const { profile, matches, refreshMatches } = useSession();
   const router = useRouter();
   const both = isHiring(profile) && isLooking(profile);
   const [tab, setTab] = useState<Tab>(isLooking(profile) ? "jobs" : "candidates");
@@ -128,7 +129,7 @@ export default function DiscoverPage() {
         </div>
       )}
       <Deck key={tab} tab={tab} onMatch={(m) => { setMatch(m); void refreshMatches(); }} />
-      {match && <MatchMoment mine={mine} theirs={match.theirs} onChat={() => router.push(`/matches?chat=${match.id}`)} onClose={() => setMatch(null)} />}
+      {match && <MatchMoment mine={mine} theirs={match.theirs} onChat={() => router.push(chatHref(chatNames(matches ?? []).get(match.id) ?? match.id))} onClose={() => setMatch(null)} />}
     </div>
   );
 }

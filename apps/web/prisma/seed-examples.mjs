@@ -1,18 +1,18 @@
 // Fills a local database with example jobs and people. Running it again starts the examples over.
 // Only accounts marked as examples are ever removed. Set EXAMPLE_PASSWORD to be able to sign in as
 // candidate@example.test, employer@example.test and both@example.test.
+// A database on another computer is refused unless EXAMPLES_HOST repeats its exact host name.
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { both, jobs, people } from "./examples.mjs";
 
 const url = new URL(process.env.DATABASE_URL || "about:blank");
 if (
-  process.env.NODE_ENV === "production" ||
   !["postgres:", "postgresql:"].includes(url.protocol) ||
-  !["localhost", "127.0.0.1"].includes(url.hostname) ||
+  !["localhost", "127.0.0.1", process.env.EXAMPLES_HOST].includes(url.hostname) ||
   url.searchParams.has("host")
 ) {
-  throw new Error("The examples need an explicit loopback Postgres URL outside production.");
+  throw new Error("The examples need a local Postgres URL, or EXAMPLES_HOST set to the host they may be loaded into.");
 }
 
 const db = new PrismaClient({ datasourceUrl: url.href });

@@ -5,6 +5,7 @@ import { prisma } from "@/server/db";
 import type { Job as JobRow, EmployerProfile } from "@prisma/client";
 import type { Job as JobCard } from "@/components/JobCard";
 import { requireUser } from "@/server/auth";
+import { limit, limitVisitWrites } from "@/server/limits";
 
 // An unset location is null, so the edit form never shows made-up text.
 type OwnJob = Omit<JobCard, "location"> & { location: string | null };
@@ -61,8 +62,10 @@ export const GET = route(async (req) => {
 });
 
 export const POST = route(async (req) => {
-  const { id } = await requireUser("employer");
+  const { id, visitKey } = await requireUser("employer");
   const data = await body(req, createJob);
+  await limit("post-job", id, 30, 3600);
+  await limitVisitWrites(visitKey);
   if (!(await prisma.employerProfile.findUnique({ where: { userId: id } }))) {
     throw new ApiError(400, "Save your employer profile before posting jobs.");
   }

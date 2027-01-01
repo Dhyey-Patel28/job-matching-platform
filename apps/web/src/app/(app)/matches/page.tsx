@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, useEffect, useMemo } from "react";
 import { useSession, type Match } from "@/components/AppShell";
 import Conversation from "@/components/Conversation";
 import WindowArt from "@/components/ui/WindowArt";
 import Button from "@/components/ui/Button";
+import { chatHref, chatNames } from "@/lib/chats";
 
 const when = (iso: string) => {
   const date = new Date(iso);
@@ -14,13 +15,13 @@ const when = (iso: string) => {
   return date.toLocaleString(undefined, today ? { hour: "numeric", minute: "2-digit" } : { month: "short", day: "numeric" });
 };
 
-function Row({ match, here }: { match: Match; here: boolean }) {
+function Row({ match, href, here }: { match: Match; href: string; here: boolean }) {
   const last = match.lastMessage;
   const unread = !here && match.unreadCount > 0;
   return (
     <li>
       <Link
-        href={`/matches?chat=${match.id}`}
+        href={href}
         aria-current={here ? "true" : undefined}
         className={`flex min-h-20 items-center gap-3.5 px-4 py-3 ${here ? "bg-lamp/30" : "hover:bg-mist"}`}
       >
@@ -43,8 +44,14 @@ function Row({ match, here }: { match: Match; here: boolean }) {
 
 function Matches() {
   const { matches, matchesError, refreshMatches } = useSession();
-  const id = useSearchParams().get("chat");
-  const open = matches?.find((m) => m.id === id);
+  const chat = useSearchParams().get("chat");
+  const names = useMemo(() => chatNames(matches ?? []), [matches]);
+  const open = matches?.find((m) => chat === names.get(m.id) || chat === m.id);
+  const name = open && names.get(open.id);
+  // A link that still uses the id opens the chat, then shows its readable name.
+  useEffect(() => {
+    if (name && name !== chat) window.history.replaceState(null, "", chatHref(name));
+  }, [name, chat]);
 
   if (!matches) {
     return matchesError ? (
@@ -64,19 +71,19 @@ function Matches() {
     );
   }
   return (
-    <div className="mx-auto grid h-[calc(100dvh-4rem-2px)] w-full max-w-6xl grid-cols-1 max-md:h-[calc(100dvh-8rem-4px-env(safe-area-inset-bottom))] md:grid-cols-[21rem_minmax(0,1fr)]">
-      <div className={`flex min-h-0 min-w-0 flex-col bg-white md:border-x md:border-line ${id ? "max-md:hidden" : ""}`}>
+    <div className="mx-auto grid h-[calc(100dvh-4rem-1px-var(--visit,0rem))] w-full max-w-6xl grid-cols-1 max-md:h-[calc(100dvh-8rem-3px-var(--visit,0rem)-env(safe-area-inset-bottom))] md:grid-cols-[21rem_minmax(0,1fr)]">
+      <div className={`flex min-h-0 min-w-0 flex-col bg-white md:border-x md:border-line ${chat ? "max-md:hidden" : ""}`}>
         <h1 className="type-poster px-4 pb-4 pt-6 text-4xl">Matches</h1>
         <ul className="min-h-0 flex-1 divide-y divide-line overflow-y-auto border-t border-line">
-          {matches.map((match) => <Row key={match.id} match={match} here={match.id === id} />)}
+          {matches.map((match) => <Row key={match.id} match={match} href={chatHref(names.get(match.id) ?? match.id)} here={match === open} />)}
         </ul>
       </div>
       {open ? (
         <Conversation key={open.id} match={open} />
       ) : (
-        <div className={`grid place-content-center p-6 text-center ${id ? "" : "max-md:hidden"}`}>
-          <p className="text-lg text-ink-soft">{id ? "We couldn’t find that match." : "Pick a match to open the chat."}</p>
-          {id && <Link href="/matches" className="mt-3 font-semibold underline underline-offset-4">See all matches</Link>}
+        <div className={`grid place-content-center p-6 text-center ${chat ? "" : "max-md:hidden"}`}>
+          <p className="text-lg text-ink-soft">{chat ? "We couldn’t find that match." : "Pick a match to open the chat."}</p>
+          {chat && <Link href="/matches" className="mt-3 font-semibold underline underline-offset-4">See all matches</Link>}
         </div>
       )}
     </div>

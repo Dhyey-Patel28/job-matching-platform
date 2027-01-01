@@ -14,6 +14,8 @@ export type CandidateProfile = { fullName: string; headline: string; location: s
 export type EmployerProfile = { companyName: string; roleTitle: string; location: string; website: string; hiringFor: string };
 export type Profile = { profileMode: ProfileMode; candidate: CandidateProfile | null; employer: EmployerProfile | null };
 
+type Side = "candidate" | "employer";
+
 export type Match = {
   id: string;
   job: { id: string; title: string };
@@ -25,6 +27,8 @@ export type Match = {
 
 type Session = {
   profile: Profile;
+  /** The side being tried without an account, or null for a real account. */
+  visiting: Side | null;
   setProfile: (profile: Profile) => void;
   matches: Match[] | null;
   matchesError: string;
@@ -59,6 +63,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState("");
   const [matches, setMatches] = useState<Match[] | null>(null);
   const [matchesError, setMatchesError] = useState("");
+  const [visiting, setVisiting] = useState<Side | null>(null);
+  const [switching, setSwitching] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
   const explain = useCallback((failure: unknown) => {
@@ -69,7 +75,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const load = useCallback(async () => {
     setError("");
     try {
-      setProfile((await api<{ profile: Profile }>("/api/profile")).profile);
+      const data = await api<{ profile: Profile; visiting: Side | null }>("/api/profile");
+      setVisiting(data.visiting);
+      setProfile(data.profile);
     } catch (failure) {
       setError(explain(failure));
     }
@@ -99,6 +107,22 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (incomplete && path === "/discover") router.replace("/profile");
   }, [incomplete, path, router]);
+
+  // The other side of a visit is another account, so everything on screen is loaded again.
+  const switchSides = async () => {
+    setSwitching(true);
+    setError("");
+    try {
+      await api("/api/auth/visit", { body: { as: visiting === "employer" ? "candidate" : "employer" } });
+      setMatches(null);
+      await Promise.all([load(), refreshMatches()]);
+      router.push("/discover");
+    } catch (failure) {
+      setError(explain(failure));
+    } finally {
+      setSwitching(false);
+    }
+  };
 
   const signOut = async () => {
     setSigningOut(true);
@@ -136,8 +160,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   ];
 
   return (
-    <SessionContext.Provider value={{ profile, setProfile, matches, matchesError, refreshMatches, explain }}>
-      <div className="flex min-h-dvh flex-col">
+    <SessionContext.Provider value={{ profile, visiting, setProfile, matches, matchesError, refreshMatches, explain }}>
+      <div className={`flex min-h-dvh flex-col ${visiting ? "[--visit:3.25rem]" : ""}`}>
         <header className="sticky top-0 z-30 border-b border-line bg-white">
           <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-4 sm:px-8">
             <Link href="/discover" aria-label={`${APP_NAME}, discover`} className="mr-auto rounded-control"><Logo /></Link>
@@ -168,11 +192,25 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 );
               })}
             </nav>
-            <Button variant="quiet" onClick={signOut} disabled={signingOut}>Sign out</Button>
+            <Button variant="quiet" onClick={signOut} disabled={signingOut}>{visiting ? "Leave" : "Sign out"}</Button>
           </div>
+          {visiting && (
+            <div className="bg-ink text-white">
+              <div className="mx-auto flex h-13 max-w-6xl items-center gap-4 px-4 text-sm sm:px-8">
+                <p className="mr-auto min-w-0 leading-tight">
+                  <strong>{visiting === "employer" ? `You’re ${profile.employer?.companyName || "a shop"}, hiring.` : `You’re ${profile.candidate?.fullName || "a candidate"}, looking for work.`}</strong>
+                  <span className="text-white/80 max-lg:hidden"> {visiting === "employer" ? "Like someone, then switch sides to see it from theirs." : "Like the Store Supervisor job, then switch sides and answer."}</span>
+                </p>
+                <button type="button" onClick={switchSides} disabled={switching} className="min-h-9 shrink-0 cursor-pointer rounded-full bg-lamp px-4 font-semibold text-ink hover:bg-white focus-visible:outline-white disabled:cursor-wait">
+                  {switching ? "Switching…" : visiting === "employer" ? "Switch to candidate" : "Switch to hiring"}
+                </button>
+                <Link href="/register" className="inline-flex min-h-11 shrink-0 items-center font-semibold underline underline-offset-4 focus-visible:outline-white max-md:hidden">Create an account</Link>
+              </div>
+            </div>
+          )}
         </header>
         {error && <p role="alert" className="bg-pass px-4 py-2 text-center font-medium text-white">{error}</p>}
-        <main className="flex flex-1 flex-col max-md:pb-[calc(4rem+2px+env(safe-area-inset-bottom))]">{children}</main>
+        <main key={visiting ?? "account"} className="arrive flex flex-1 flex-col max-md:pb-[calc(4rem+2px+env(safe-area-inset-bottom))]">{children}</main>
       </div>
     </SessionContext.Provider>
   );
