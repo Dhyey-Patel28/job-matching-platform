@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/server/db";
 import { requireUser } from "@/server/auth";
 import { DELETED_NAME, notBlocked } from "@/server/people";
+import { inReach } from "@/server/visit";
 import { route } from "@/server/api";
 
 type Summary = {
@@ -22,7 +23,8 @@ type Summary = {
 };
 
 export const GET = route(async () => {
-  const { id } = await requireUser();
+  const me = await requireUser();
+  const { id } = me;
   // LIMIT inside the lateral join bounds each conversation in PostgreSQL.
   const rows = await prisma.$queryRaw<Summary[]>`
     SELECT m.id, m.status::text, j.id AS "jobId", j.title,
@@ -44,6 +46,7 @@ export const GET = route(async () => {
       WHERE "conversationId" = t.id ORDER BY "createdAt" DESC, id DESC LIMIT 1
     ) last ON true
     WHERE (m."candidateId" = ${id} OR m."employerId" = ${id})
+      AND ${inReach(me, Prisma.sql`other`)}
       AND ${notBlocked(id, Prisma.sql`other.id`)}
     ORDER BY m."createdAt" DESC, m.id DESC`;
   const matches = rows.map((m) => ({

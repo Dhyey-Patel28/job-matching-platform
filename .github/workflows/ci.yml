@@ -1,10 +1,25 @@
 name: ci
 on: [pull_request, push]
+permissions:
+  contents: read
 jobs:
   build-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local
+          POSTGRES_DB: test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 15
     env:
-      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      # A throwaway database that lives as long as this run. Nothing here is a real secret.
+      DATABASE_URL: postgresql://postgres:local@127.0.0.1:5432/test
+      JWT_SECRET: ci-only
+      NEXT_PUBLIC_APP_URL: http://localhost:3400
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -12,3 +27,4 @@ jobs:
           node-version: '20'
           cache: 'npm'
       - run: bash scripts/ci.sh
+      - run: bash scripts/ci-tests.sh

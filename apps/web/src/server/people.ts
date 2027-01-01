@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { ApiError } from "./api";
+import { reachable } from "./visit";
 
 export const DELETED_NAME = "Deleted account";
 
@@ -48,10 +49,10 @@ export async function lockPeople(
  */
 export async function findPerson(me: string, id: string) {
   if (me === id) throw new ApiError(400, "Choose someone other than yourself.");
-  const [viewer, person, match] = await Promise.all([
-    prisma.user.findUnique({ where: { id: me }, select: { profileMode: true } }),
+  const viewer = await prisma.user.findUnique({ where: { id: me }, select: { profileMode: true, visitKey: true } });
+  const [person, match] = await Promise.all([
     prisma.user.findFirst({
-      where: { id, deletedAt: null },
+      where: { id, deletedAt: null, AND: reachable(viewer) },
       select: {
         id: true,
         profileMode: true,

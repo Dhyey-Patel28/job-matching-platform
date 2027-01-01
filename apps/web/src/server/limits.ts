@@ -44,6 +44,18 @@ async function limitSource(req: Request, action: string) {
   return ip || "shared";
 }
 
+/** Each visit makes a few rows, so one network gets a handful and everyone together gets plenty. */
+export async function limitVisit(req: Request) {
+  const ip = sourceOf(req);
+  await limit("visit-source", ip || "shared", ip ? 12 : 200, 900);
+  await limit("visit-all", "everyone", 600, 3600);
+}
+
+/** What one visit may write in its day. Nobody had to confirm an email to get here. */
+export async function limitVisitWrites(visitKey: string | null) {
+  if (visitKey) await limit("visit-writes", visitKey, 300, 86400);
+}
+
 export async function limitAuth(req: Request, action: string, email: string) {
   await limitSource(req, action);
   await limit(action, email, 4, 900);

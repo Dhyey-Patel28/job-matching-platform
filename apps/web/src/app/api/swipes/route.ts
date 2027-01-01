@@ -3,13 +3,15 @@ import { prisma } from "@/server/db";
 import { requireUser } from "@/server/auth";
 import { ApiError, body, route } from "@/server/api";
 import { isBlocked, lockPeople } from "@/server/people";
+import { reachable } from "@/server/visit";
 import { swipe } from "@/server/validation";
 
 export const POST = route(async (req) => {
   const input = await body(req, swipe);
   const { targetType, targetId, direction } = input;
   const onJob = targetType === "job";
-  const { id: userId } = await requireUser(onJob ? "candidate" : "employer");
+  const me = await requireUser(onJob ? "candidate" : "employer");
+  const userId = me.id;
 
   async function record(tx: Prisma.TransactionClient) {
     const job = onJob
@@ -25,8 +27,10 @@ export const POST = route(async (req) => {
     if (employerId === candidateId)
       throw new ApiError(400, "You cannot swipe on yourself.");
     const active = await lockPeople(tx, [employerId, candidateId]);
-    // Being blocked reads like any other unavailable job or person.
-    if (active.length < 2 || (await isBlocked(tx, employerId, candidateId)))
+    const otherId = onJob ? employerId : candidateId;
+    const met = await tx.user.count({ where: { id: otherId, AND: reachable(me) } });
+    // Being blocked, or out of reach of a visit, reads like any other unavailable job or person.
+    if (!met || active.length < 2 || (await isBlocked(tx, employerId, candidateId)))
       throw new ApiError(
         409,
         onJob

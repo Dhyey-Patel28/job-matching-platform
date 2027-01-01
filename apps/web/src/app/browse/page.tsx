@@ -3,6 +3,7 @@
 import { APP_NAME } from "@/lib/brand";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import TryIt from "@/components/TryIt";
 import JobCard, { type Job } from "@/components/JobCard";
 import Button from "@/components/ui/Button";
 import Logo from "@/components/ui/Logo";
@@ -29,8 +30,9 @@ export default function BrowsePage() {
   return (
     <div className="min-h-dvh bg-mist">
       <div className="dusk dusk-deep text-white">
-      <header className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-8">
-        <Link href="/" aria-label={`${APP_NAME} home`} className="rounded-control py-1"><Logo /></Link>
+      <header className="mx-auto flex max-w-6xl flex-wrap items-center justify-end gap-x-2 px-4 py-4 sm:px-8">
+        <Link href="/" aria-label={`${APP_NAME} home`} className="mr-auto rounded-control py-1"><Logo /></Link>
+        <TryIt className="min-h-11 rounded-control px-4 text-sm font-semibold hover:bg-white/10">Try it</TryIt>
         <Link href="/login" className="inline-flex min-h-11 items-center rounded-control bg-white px-4 text-sm font-semibold text-ink">Sign in</Link>
       </header>
       <div className="mx-auto max-w-6xl px-4 pb-28 pt-8 sm:px-8">

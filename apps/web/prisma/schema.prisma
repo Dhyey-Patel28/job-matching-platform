@@ -87,6 +87,10 @@ model User {
   // Made up by us to show the app. Set only by the example script, never through the API.
   isExample    Boolean      @default(false)
 
+  // Set while someone tries the app without an account. Both of their accounts share the key.
+  visitKey     String?
+  visitUntil   DateTime?
+
   candidateProfile    CandidateProfile?
   employerProfile     EmployerProfile?
   passwordResetTokens PasswordResetToken[]
@@ -104,6 +108,10 @@ model User {
   blocksReceived  Block[]  @relation("BlocksReceived")
   reportsMade     Report[] @relation("ReportsMade")
   reportsReceived Report[] @relation("ReportsReceived")
+
+  @@index([visitKey])
+
+  @@index([visitUntil])
 }
 
 model CandidateProfile {

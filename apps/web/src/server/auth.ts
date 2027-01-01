@@ -100,8 +100,9 @@ export async function getSessionUser() {
       sessionVersion: claims.sessionVersion,
       emailVerified: true,
       deletedAt: null,
+      OR: [{ visitUntil: null }, { visitUntil: { gt: new Date() } }],
     },
-    select: { id: true, profileMode: true },
+    select: { id: true, profileMode: true, visitKey: true },
   });
   return user && { ...user, remember: claims.remember === true };
 }

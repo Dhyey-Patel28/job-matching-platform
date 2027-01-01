@@ -412,3 +412,238 @@ test("my-jobs and profile return what is stored", async () => {
   assert.equal(profile.employer.isHiring, true);
   assert.equal((await employer.post("/api/profile", profile)).status, 200, "what we return can be saved back");
 });
+
+test("a visit has both sides, stays private and meets only examples", async () => {
+  const real = await person("both", "Real Person");
+  const realJob = await newJob(real, "Real job");
+  const shop = await db.user.create({
+    data: {
+      email: `${randomUUID()}@example.invalid`, passwordHash: "disabled", emailVerified: true, isExample: true, profileMode: "employer", role: "recruiter",
+      employerProfile: { create: { companyName: "Example shop", jobs: { create: { title: "Example job", description: "", tags: [] } } } },
+    },
+    include: { employerProfile: { include: { jobs: true } } },
+  });
+  const example = shop.employerProfile.jobs[0];
+
+  const visitor = browser();
+  const start = (client, as) => client.post("/api/auth/visit", { as });
+  assert.equal((await start(visitor, "candidate")).status, 200);
+  const me = (await visitor.get("/api/profile")).body;
+  assert.equal(me.visiting, "candidate");
+  const jobs = (await visitor.get("/api/jobs?limit=50")).body.jobs;
+  assert.ok(jobs.some((j) => j.id === example.id) && jobs.every((j) => j.isExample), "only made-up jobs");
+  const own = jobs.find((j) => j.company === "Corner Street Market");
+  assert.ok(own, "the visit's own shop is there");
+
+  const other = browser();
+  await start(other, "employer");
+  const inOther = (await other.get("/api/candidates?limit=50")).body.candidates;
+  const accounts = await db.user.findMany({ where: { employerProfile: { jobs: { some: { id: own.id } } } } });
+  const mine = await db.user.findFirst({ where: { visitKey: accounts[0].visitKey, role: "candidate" } });
+  assert.ok(!inOther.some((c) => c.id === mine.id), "another visit does not see mine");
+  for (const client of [real, browser()]) {
+    const seen = (await client.get("/api/jobs?limit=50")).body.jobs;
+    assert.ok(!seen.some((j) => j.id === own.id), "nobody outside sees it");
+  }
+  assert.ok(!(await real.get("/api/candidates?limit=50")).body.candidates.some((c) => c.id === mine.id));
+
+  // By id, too.
+  assert.equal((await likeJob(visitor, realJob)).status, 409);
+  assert.equal((await likeJob(real, own)).status, 409);
+  assert.equal((await likePerson(other, mine)).status, 409);
+  assert.equal((await visitor.post("/api/blocks", { userId: real.id })).status, 404);
+  assert.equal((await visitor.post("/api/reports", { targetType: "job", targetId: realJob.id, reason: "spam" })).status, 403);
+
+  // Both sides of one match, in one browser.
+  assert.equal((await likeJob(visitor, own)).body.matchCreated, false);
+  await start(visitor, "employer");
+  assert.equal((await visitor.get("/api/profile")).body.visiting, "employer");
+  assert.equal((await likePerson(visitor, mine)).body.matchCreated, true);
+
+  // The newest example has already said yes, and answers once.
+  await start(visitor, "candidate");
+  const { matchId } = (await likeJob(visitor, example)).body;
+  for (const message of ["Hello", "Again"]) assert.equal((await visitor.post("/api/messages", { matchId, message })).status, 200);
+  const chat = (await visitor.get(`/api/messages?matchId=${matchId}`)).body.messages;
+  assert.equal(chat.filter((m) => m.senderId === shop.id).length, 1);
+
+  // A real account is never swapped for a visit.
+  assert.equal((await start(real, "candidate")).body.visiting, false);
+  assert.equal((await real.get("/api/profile")).body.visiting, null);
+
+  // It ends by itself, and the next visit clears it away.
+  await db.user.updateMany({ where: { visitKey: mine.visitKey }, data: { visitUntil: new Date(Date.now() - 1000) } });
+  assert.equal((await visitor.get("/api/profile")).status, 401);
+  await start(browser(), "candidate");
+  assert.equal(await db.user.count({ where: { visitKey: mine.visitKey } }), 0);
+  await db.user.delete({ where: { id: shop.id } });
+});
+
+const startVisit = async (as = "candidate", client = browser()) => {
+  assert.equal((await client.post("/api/auth/visit", { as })).status, 200);
+  const me = await db.user.findUniqueOrThrow({ where: { id: claims(client).sub } });
+  return { ...client, id: me.id, visitKey: me.visitKey, visitUntil: me.visitUntil };
+};
+
+/** Everything a group of people has, to show that a refused request changed nothing. */
+async function stored(ids) {
+  const own = { in: ids };
+  const jobs = await db.job.findMany({ where: { employerUserId: own }, orderBy: { id: "asc" } });
+  const order = { orderBy: { id: "asc" } };
+  return JSON.stringify([
+    jobs,
+    await db.user.findMany({ where: { id: own }, include: { candidateProfile: true, employerProfile: true }, ...order }),
+    await db.swipe.findMany({ where: { OR: [{ userId: own }, { targetId: { in: [...ids, ...jobs.map((j) => j.id)] } }] }, ...order }),
+    await db.match.findMany({ where: { OR: [{ candidateId: own }, { employerId: own }] }, ...order }),
+    await db.message.findMany({ where: { senderId: own }, ...order }),
+    await db.block.findMany({ where: { OR: [{ blockerId: own }, { blockedId: own }] }, ...order }),
+    await db.report.findMany({ where: { OR: [{ reporterId: own }, { reportedUserId: own }] }, ...order }),
+  ]);
+}
+
+test("nobody reaches another world, or learns that an id in it exists", async () => {
+  // A world is a candidate and an employer who matched and talked.
+  const talk = async (candidate, employer, jobId) => {
+    await likeJob(candidate, { id: jobId });
+    const { matchId } = (await likePerson(employer, candidate)).body;
+    assert.ok(matchId);
+    await candidate.post("/api/messages", { matchId, message: "Private words" });
+    const chat = await db.conversation.findUniqueOrThrow({ where: { matchId }, include: { messages: true } });
+    return { candidate, employer, jobId, matchId, conversationId: chat.id, messageId: chat.messages[0].id };
+  };
+  const visitWorld = async () => {
+    const candidate = await startVisit("candidate");
+    // The same visit from the other side, in a browser of its own.
+    const copy = browser();
+    for (const [k, v] of candidate.jar) copy.jar.set(k, v);
+    const employer = await startVisit("employer", copy);
+    assert.equal(employer.visitKey, candidate.visitKey);
+    const job = await db.job.findFirstOrThrow({ where: { employerUserId: employer.id } });
+    return talk(candidate, employer, job.id);
+  };
+  const realWorld = async () => {
+    const candidate = await person("candidate", "Real Candidate");
+    const employer = await person("employer", "Real Employer");
+    return talk(candidate, employer, (await newJob(employer)).id);
+  };
+  const worlds = { real: await realWorld(), visitA: await visitWorld(), visitB: await visitWorld() };
+  const ended = await startVisit("employer");
+  await db.user.updateMany({ where: { visitKey: ended.visitKey }, data: { visitUntil: new Date(Date.now() - 1000) } });
+
+  const requests = (t) => [
+    ["post", "/api/swipes", { targetType: "job", targetId: t.jobId, direction: "right" }],
+    ["post", "/api/swipes", { targetType: "candidate", targetId: t.candidate.id, direction: "right" }],
+    ["post", "/api/blocks", { userId: t.candidate.id }],
+    ["post", "/api/blocks", { userId: t.employer.id }],
+    ["post", "/api/reports", { targetType: "user", targetId: t.candidate.id, reason: "spam" }],
+    ["post", "/api/reports", { targetType: "job", targetId: t.jobId, reason: "spam" }],
+    ["post", "/api/reports", { targetType: "message", targetId: t.messageId, reason: "spam" }],
+    ["get", `/api/messages?matchId=${t.matchId}`],
+    ["get", `/api/messages?conversationId=${t.conversationId}`],
+    ["post", "/api/messages", { matchId: t.matchId, message: "Hello" }],
+  ];
+  const nothing = requests({ jobId: randomUUID(), candidate: { id: randomUUID() }, employer: { id: randomUUID() }, messageId: randomUUID(), matchId: randomUUID(), conversationId: randomUUID() });
+  const people = Object.entries(worlds).flatMap(([home, w]) => [[home, "candidate", w.candidate], [home, "employer", w.employer]]);
+  people.push(["none", "signed out", browser()], ["none", "ended visit", ended]);
+
+  for (const [name, target] of Object.entries(worlds)) {
+    const ids = [target.candidate.id, target.employer.id];
+    const before = await stored(ids);
+    for (const [home, side, who] of people) {
+      if (home === name) continue;
+      // Open jobs and who is hiring are public, unless they belong to a visit.
+      const open = name === "real" && home === "none" ? [target.jobId, target.employer.id] : [];
+      await db.rateLimit.deleteMany({}); // Limits are tested on their own.
+      const label = `${home} ${side} on ${name}`;
+      const real = requests(target);
+      for (const [i, [method, path, data]] of real.entries()) {
+        const got = await who[method](path, data);
+        const none = await who[method](nothing[i][1], nothing[i][2]);
+        assert.ok(got.status >= 400 && got.status !== 429, `${label}: ${path} ${got.status}`);
+        assert.deepEqual([got.status, got.body], [none.status, none.body], `${label}: ${path} tells it exists`);
+      }
+      for (const path of ["/api/jobs", "/api/candidates", "/api/employers", "/api/matches"]) {
+        const text = JSON.stringify((await who.get(path + (path === "/api/matches" ? "" : "?limit=50"))).body);
+        for (const id of [...ids, target.jobId, target.matchId].filter((id) => !open.includes(id))) assert.ok(!text.includes(id), `${label}: ${path} shows it`);
+      }
+      assert.equal(JSON.stringify((await who.post("/api/my-jobs", { jobId: target.jobId })).body).includes(target.jobId), false);
+    }
+    assert.equal(await stored(ids), before, `${name} is unchanged`);
+  }
+});
+
+test("someone signed in to an example account does not see visitors' chats", async () => {
+  const shop = await person("employer", "Example shop");
+  const job = await newJob(shop, "Example job");
+  await db.user.update({ where: { id: shop.id }, data: { isExample: true } });
+  const visitor = await startVisit();
+  await db.swipe.createMany({ data: [{ userId: shop.id, targetType: "candidate", targetId: visitor.id, direction: "right" }], skipDuplicates: true });
+  const { matchId } = (await likeJob(visitor, job)).body;
+  assert.equal((await visitor.post("/api/messages", { matchId, message: "Hello" })).status, 200);
+  assert.ok((await visitor.get("/api/matches")).body.matches.some((m) => m.id === matchId));
+  assert.ok(!(await shop.get("/api/matches")).body.matches.some((m) => m.id === matchId));
+  assert.equal((await shop.get(`/api/messages?matchId=${matchId}`)).status, 404);
+  await db.user.delete({ where: { id: shop.id } });
+});
+
+test("a visit cannot become an account or outlive its day", async () => {
+  const visitor = await startVisit();
+  const accounts = () => db.user.findMany({ where: { visitKey: visitor.visitKey }, select: { id: true, visitUntil: true, passwordHash: true, emailVerified: true, deletedAt: true }, orderBy: { id: "asc" } });
+  const before = await accounts();
+  assert.equal(before.length, 2);
+  const { email } = await db.user.findUniqueOrThrow({ where: { id: visitor.id } });
+  assert.equal((await visitor.post("/api/account/password", { currentPassword: "disabled", newPassword: "A-new-password-1" })).status, 400);
+  assert.equal((await visitor.post("/api/account/delete", { password: "disabled" })).status, 400);
+  assert.equal((await browser().post("/api/auth/login", { email, password: "disabled" })).status, 401);
+  const { body } = await visitor.get("/api/profile");
+  const both = await visitor.post("/api/profile", { ...body.profile, profileMode: "both", employer: { companyName: "Mine now", roleTitle: "", location: "", website: "", hiringFor: "" } });
+  assert.equal(both.status, 200, JSON.stringify(both.body));
+  for (const as of ["employer", "candidate", "employer"]) await visitor.post("/api/auth/visit", { as });
+  assert.deepEqual(await accounts(), before, "same two accounts, same end");
+
+  await db.user.updateMany({ where: { visitKey: visitor.visitKey }, data: { visitUntil: new Date(Date.now() - 1000) } });
+  for (const path of ["/api/profile", "/api/matches", "/api/my-jobs", "/api/blocks"]) assert.equal((await visitor.get(path)).status, 401);
+  const next = await startVisit("employer", visitor);
+  assert.notEqual(next.visitKey, visitor.visitKey, "starting again is a new visit");
+});
+
+test("many visits at once: whole, within the cap, and real accounts are untouched", async () => {
+  const { candidate, employer } = await pair();
+  const realIds = [candidate.id, employer.id];
+  const before = await stored(realIds);
+  const realCount = () => db.user.count({ where: { visitKey: null } });
+  const count = await realCount();
+  const active = await startVisit();
+  const hours = (n) => new Date(Date.now() + n * 36e5);
+  const filler = (n, until) => ({ data: Array.from({ length: n }, (_, i) => ({ email: `${randomUUID()}@visit.invalid`, passwordHash: "disabled", role: "candidate", profileMode: "candidate", visitKey: `filler-${until}-${i >> 1}`, visitUntil: hours(until) })) });
+  await db.user.createMany(filler(40, -1));
+  await db.user.createMany(filler(2000, 2));
+
+  const visitors = await Promise.all(Array.from({ length: 16 }, () => startVisit()));
+  const last = await startVisit();
+  assert.ok((await db.user.count({ where: { visitKey: { not: null } } })) <= 2000);
+  assert.equal(await db.user.count({ where: { visitUntil: { lt: new Date() } } }), 0, "ended visits are gone");
+  for (const { visitKey } of [active, ...visitors, last]) {
+    const made = await db.user.findMany({ where: { visitKey }, include: { candidateProfile: true, employerProfile: { include: { jobs: true } } } });
+    assert.equal(made.length, 2);
+    assert.equal(made.filter((u) => u.candidateProfile).length, 1);
+    assert.equal(made.flatMap((u) => u.employerProfile?.jobs ?? []).length, 1);
+  }
+  assert.equal(await realCount(), count);
+  assert.equal(await stored(realIds), before);
+  await db.user.deleteMany({ where: { visitKey: { startsWith: "filler-" } } });
+});
+
+test("one network gets a dozen visits and one visit gets a day's worth of writing", async () => {
+  const ip = "192.0.2.77";
+  for (let i = 0; i < 12; i++) await startVisit("employer", browser(ip));
+  const refused = await browser(ip).post("/api/auth/visit", { as: "candidate" });
+  assert.equal(refused.status, 429);
+  const elsewhere = await startVisit("employer");
+  const job = { title: "Cook", description: "", tags: [] };
+  const results = [];
+  for (let i = 0; i < 31; i++) results.push((await elsewhere.post("/api/my-jobs", job)).status);
+  assert.deepEqual([...new Set(results.slice(0, 30))], [201]);
+  assert.equal(results[30], 429);
+  await db.rateLimit.deleteMany({}); // The address above is fixed, so the next run starts clean.
+});

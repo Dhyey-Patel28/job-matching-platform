@@ -102,9 +102,13 @@ function format(
 }
 
 export const GET = route(async () => {
-  const { id } = await requireUser();
+  const { id, visitKey } = await requireUser();
   const user = await prisma.user.findUniqueOrThrow({ where: { id }, include });
-  return Response.json({ ok: true, profile: format(user) });
+  return Response.json({
+    ok: true,
+    profile: format(user),
+    visiting: visitKey ? (user.role === "recruiter" ? "employer" : "candidate") : null,
+  });
 });
 
 export const POST = route(async (req) => {

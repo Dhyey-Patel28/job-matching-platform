@@ -3,6 +3,7 @@ import { requireUser } from "@/server/auth";
 import { ApiError, body, route } from "@/server/api";
 import { limit } from "@/server/limits";
 import { findPerson } from "@/server/people";
+import { reachable } from "@/server/visit";
 import { report } from "@/server/validation";
 
 // Find what is being reported, only if this person could have seen it.
@@ -16,6 +17,7 @@ async function find(me: string, type: "user" | "job" | "message", id: string) {
     const job = await prisma.job.findFirst({
       where: {
         id,
+        employer: { user: reachable(null) },
         OR: [
           { status: "open", isPublic: true },
           { matches: { some: { candidateId: me } } },
@@ -43,7 +45,9 @@ async function find(me: string, type: "user" | "job" | "message", id: string) {
 }
 
 export const POST = route(async (req) => {
-  const { id } = await requireUser();
+  const { id, visitKey } = await requireUser();
+  // Everyone in a visit is made up, so there is nobody to report.
+  if (visitKey) throw new ApiError(403, "Create an account to report someone.");
   const { targetType, targetId, reason, note } = await body(req, report);
   await limit("report", id, 10, 3600);
   const { owner, content } = await find(id, targetType, targetId);
