@@ -10,6 +10,7 @@ type Summary = {
   jobId: string;
   title: string;
   otherId: string;
+  hiring: boolean;
   name: string;
   deleted: boolean;
   conversationId: string | null;
@@ -25,7 +26,7 @@ export const GET = route(async () => {
   // LIMIT inside the lateral join bounds each conversation in PostgreSQL.
   const rows = await prisma.$queryRaw<Summary[]>`
     SELECT m.id, m.status::text, j.id AS "jobId", j.title,
-      other.id AS "otherId", other."deletedAt" IS NOT NULL AS deleted,
+      other.id AS "otherId", m."candidateId" = ${id} AS hiring, other."deletedAt" IS NOT NULL AS deleted,
       CASE WHEN other."deletedAt" IS NOT NULL THEN ${DELETED_NAME}
         WHEN m."candidateId" = ${id} THEN COALESCE(NULLIF(e."companyName", ''), 'Employer')
         ELSE COALESCE(NULLIF(c."fullName", ''), 'Candidate') END AS name,
@@ -49,7 +50,7 @@ export const GET = route(async () => {
     id: m.id,
     status: m.status,
     job: { id: m.jobId, title: m.title },
-    otherUser: { id: m.otherId, name: m.name, deleted: m.deleted },
+    otherUser: { id: m.otherId, name: m.name, hiring: m.hiring, deleted: m.deleted },
     canMessage: !m.deleted,
     conversationId: m.conversationId,
     unreadCount: m.unread,

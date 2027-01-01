@@ -12,7 +12,7 @@ const LAST = 6;
 
 const Start = () => (
   <div className="mt-6 flex flex-wrap justify-center gap-3">
-    <Link href="/register" className="film-button bg-lanyard text-ink hover:bg-white">Find a job</Link>
+    <Link href="/register" className="film-button bg-lamp text-ink hover:bg-white">Find a job</Link>
     <Link href="/register?for=hiring" className="film-button bg-ink/70 text-white hover:bg-ink">Hire someone</Link>
   </div>
 );

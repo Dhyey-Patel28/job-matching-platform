@@ -1,64 +1,46 @@
-import Card, { Facts, Skills } from "./Card";
+import { payText, reasons, type PayPer, type PersonSide } from "@/lib/fit";
+import Card, { Facts, Fit, Head, Skills, Text } from "./Card";
 
 export type Job = {
   id: string;
   title: string;
   company: string;
   location: string;
-  salary?: string;
+  remoteType?: string;
+  payMin?: number | null;
+  payMax?: number | null;
+  payPer?: PayPer | null;
+  schedule?: string;
+  startDate?: string;
+  experience?: string;
+  benefits?: string;
   tags?: string[];
-  postedAt?: string;
   summary?: string;
-  experienceLevel?: "Intern" | "Junior" | "Mid" | "Senior" | "Lead";
   employmentType?: string;
   status?: "draft" | "open" | "closed";
   isPublic?: boolean;
+  isExample?: boolean;
 };
 
-export default function JobCard({
-  job,
-  mySkills,
-  readable,
-}: {
+export default function JobCard({ job, me, readable }: {
   job: Job;
-  /** The signed-in person's real skills. Leave out when unknown: nothing is guessed. */
-  mySkills?: string[];
+  /** The signed-in person's own details. Leave out when unknown: nothing is guessed. */
+  me?: PersonSide;
   readable?: boolean;
 }) {
-  const mine = new Set(mySkills?.map((skill) => skill.toLowerCase()));
-  const tags = [...new Set(job.tags ?? [])];
-  const common = tags.filter((tag) => mine.has(tag.toLowerCase())).length;
-
+  // On-site is what a place already says, so only the other two are spelled out.
+  const setting = job.remoteType === "Hybrid" ? "partly from home" : job.remoteType === "Remote" && job.location?.toLowerCase() !== "remote" ? "remote" : "";
+  const place = [job.location, setting].filter(Boolean).join(", ");
+  const pay = payText(job);
   return (
-    <Card kind="job" seed={job.company} readable={readable}>
-      <h3 className={`type-badge [overflow-wrap:anywhere] ${job.title.length > 40 ? "text-xl" : "text-2xl sm:text-[1.75rem]"}`}>{job.title}</h3>
-      <p className="mt-1.5 text-base font-medium text-ink-soft [overflow-wrap:anywhere]">{job.company}</p>
-
-      {job.summary && (
-        <p className="mt-4 whitespace-pre-line text-[0.9375rem] leading-relaxed [overflow-wrap:anywhere]">
-          {job.summary}
-        </p>
-      )}
-
-      <div className="mt-auto space-y-4 pt-5">
-        <Skills items={tags} shared={mine} />
-        {common > 0 && (
-          <p className="text-sm font-medium">
-            {common} {common === 1 ? "skill" : "skills"} in common
-          </p>
-        )}
-        <div className="border-t border-line pt-4">
-          <Facts
-            items={[
-              ["Location", job.location],
-              ["Pay", job.salary],
-              ["Type", job.employmentType],
-              ["Level", job.experienceLevel],
-              ["Posted", job.postedAt],
-            ]}
-          />
-        </div>
-      </div>
+    <Card kind="job" seed={job.company} about={`${job.title} ${job.company}`} sign={job.company} example={job.isExample} readable={readable}>
+      <Head title={job.title} line={`${job.company}${place ? `, ${place}` : ""}`} />
+      {pay && <p className="text-xl font-bold">{pay}</p>}
+      <Facts items={[["Hours", [job.employmentType, job.schedule].filter(Boolean).join(". ")], ["Starts", job.startDate], ["Experience", job.experience]]} />
+      {me && <Fit title="Why it could suit you" items={reasons(job, me, "person")} />}
+      <Text>{job.summary}</Text>
+      <Text title="Benefits">{job.benefits}</Text>
+      <Skills items={[...new Set(job.tags ?? [])]} shared={new Set(me?.skills.map((skill) => skill.toLowerCase()))} />
     </Card>
   );
 }

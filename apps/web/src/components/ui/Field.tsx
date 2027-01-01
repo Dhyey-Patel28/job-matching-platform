@@ -74,3 +74,18 @@ export function Notice({ tone = "error", children }: { tone?: "error" | "good"; 
     </div>
   );
 }
+
+export type PayDraft = { min: string; max: string; per: "hour" | "year" };
+export const toAmount = (text: string) => (text.trim() ? Number(text) : null);
+
+/** Pay in dollars, by the hour or by the year. Leave `max` out to ask for one figure. */
+export function PayFields({ name, value, required, labels, onChange }: { name: string; value: PayDraft; required?: boolean; labels: [min: string, max?: string]; onChange: (value: PayDraft) => void }) {
+  const amount = { type: "number", inputMode: "decimal", min: 1, max: 10_000_000, step: "0.01" } as const;
+  return (
+    <div className="grid items-end gap-x-3 gap-y-5 sm:grid-cols-[1fr_1fr_1.3fr]">
+      <div className={labels[1] ? "" : "sm:col-span-2"}><Field {...amount} label={labels[0]} required={required} value={value.min} onChange={(e) => onChange({ ...value, min: e.target.value })} /></div>
+      {labels[1] && <Field {...amount} label={labels[1]} min={toAmount(value.min) ?? 1} value={value.max} onChange={(e) => onChange({ ...value, max: e.target.value })} />}
+      <Choice hideLegend legend="Paid by" name={name} value={value.per} onChange={(per) => onChange({ ...value, per })} options={[["hour", "An hour"], ["year", "A year"]]} />
+    </div>
+  );
+}

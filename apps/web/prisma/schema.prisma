@@ -26,6 +26,11 @@ enum JobStatus {
   closed
 }
 
+enum PayPer {
+  hour
+  year
+}
+
 enum MatchStatus {
   active
   interviewing
@@ -79,6 +84,9 @@ model User {
   // so the people they matched with keep their side of the chat.
   deletedAt    DateTime?
 
+  // Made up by us to show the app. Set only by the example script, never through the API.
+  isExample    Boolean      @default(false)
+
   candidateProfile    CandidateProfile?
   employerProfile     EmployerProfile?
   passwordResetTokens PasswordResetToken[]
@@ -107,6 +115,11 @@ model CandidateProfile {
   location  String?
   interests String?
   resumeUrl String?
+  about        String?
+  pastWork     String?
+  availability String?
+  payMin       Float?   // the least they would take
+  payPer       PayPer?
 
   // Whether this candidate should show up in employer search / swipe decks.
   openToWork Boolean @default(true)
@@ -153,6 +166,13 @@ model Job {
   location       String?
   employmentType String?   // e.g. "Full-time"
   remoteType     String?   // e.g. "Remote", "Hybrid"
+  payMin         Float?
+  payMax         Float?    // empty when the pay is one figure
+  payPer         PayPer?
+  schedule       String?   // e.g. "Mon to Fri, 7am to 3pm"
+  startDate      String?   // e.g. "Right away"
+  experience     String?
+  benefits       String?
   tags           String[]  // stored as text[] in Postgres
 
   status         JobStatus  @default(open)

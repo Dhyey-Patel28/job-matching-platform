@@ -5,18 +5,19 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { api, ApiFailure, messageOf } from "@/lib/api";
+import type { PayPer } from "@/lib/fit";
 import Button from "./ui/Button";
 import Logo from "./ui/Logo";
 
 export type ProfileMode = "candidate" | "employer" | "both";
-export type CandidateProfile = { fullName: string; headline: string; location: string; interests: string; resumeUrl: string };
+export type CandidateProfile = { fullName: string; headline: string; location: string; interests: string; resumeUrl: string; about: string; pastWork: string; availability: string; payMin: number | null; payPer: PayPer | null };
 export type EmployerProfile = { companyName: string; roleTitle: string; location: string; website: string; hiringFor: string };
 export type Profile = { profileMode: ProfileMode; candidate: CandidateProfile | null; employer: EmployerProfile | null };
 
 export type Match = {
   id: string;
   job: { id: string; title: string };
-  otherUser: { id: string; name: string };
+  otherUser: { id: string; name: string; hiring: boolean };
   conversationId: string | null;
   lastMessage: { id: string; body: string; createdAt: string; senderId: string } | null;
   unreadCount: number;
@@ -41,7 +42,7 @@ export function useSession() {
 
 export const isHiring = (p: Profile) => p.profileMode !== "candidate";
 export const isLooking = (p: Profile) => p.profileMode !== "employer";
-export const needsBadge = (p: Profile) =>
+export const needsProfile = (p: Profile) =>
   (isLooking(p) && !p.candidate?.fullName) || (isHiring(p) && !p.employer?.companyName);
 
 const icons: Record<string, string> = {
@@ -93,8 +94,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.clearInterval(timer);
   }, [ready, refreshMatches]);
 
-  // The first stop is the badge: nothing else works without one.
-  const incomplete = profile !== null && needsBadge(profile);
+  // The first stop is the profile: nothing else works without one.
+  const incomplete = profile !== null && needsProfile(profile);
   useEffect(() => {
     if (incomplete && path === "/discover") router.replace("/profile");
   }, [incomplete, path, router]);
@@ -112,7 +113,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   if (!profile) {
     return (
-      <div className="grid min-h-dvh place-content-center justify-items-center gap-5 bg-sky p-6 text-center">
+      <div className="grid min-h-dvh place-content-center justify-items-center gap-5 bg-mist p-6 text-center">
         <Logo />
         {error ? (
           <>
@@ -120,7 +121,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <Button onClick={load}>Try again</Button>
           </>
         ) : (
-          <p role="status" className="font-medium">Getting your badge…</p>
+          <p role="status" className="font-medium">Opening your account…</p>
         )}
       </div>
     );
@@ -137,12 +138,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <SessionContext.Provider value={{ profile, setProfile, matches, matchesError, refreshMatches, explain }}>
       <div className="flex min-h-dvh flex-col">
-        <header className="sticky top-0 z-30 border-b-2 border-ink bg-white">
+        <header className="sticky top-0 z-30 border-b border-line bg-white">
           <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-4 sm:px-8">
             <Link href="/discover" aria-label={`${APP_NAME}, discover`} className="mr-auto rounded-control"><Logo /></Link>
             <nav
               aria-label="Main"
-              className="z-30 flex max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:border-t-2 max-md:border-ink max-md:bg-white max-md:pb-[env(safe-area-inset-bottom)] md:h-full"
+              className="z-30 flex max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:border-t max-md:border-line max-md:bg-white max-md:pb-[env(safe-area-inset-bottom)] md:h-full"
             >
               {tabs.map(([label, href]) => {
                 const here = path === href;
@@ -153,7 +154,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                     aria-current={here ? "page" : undefined}
                     className={`relative flex min-h-16 flex-1 flex-col items-center justify-center gap-0.5 px-4 text-xs font-semibold md:min-h-0 md:flex-row md:gap-2 md:text-[0.9375rem] ${here ? "" : "text-ink-soft hover:text-ink"}`}
                   >
-                    {here && <span aria-hidden="true" className="absolute inset-x-3 top-0 h-1.5 bg-lanyard max-md:rounded-b md:bottom-0 md:top-auto md:rounded-t" />}
+                    {here && <span aria-hidden="true" className="absolute inset-x-3 top-0 h-1.5 bg-lamp max-md:rounded-b md:bottom-0 md:top-auto md:rounded-t" />}
                     <svg viewBox="0 0 24 24" aria-hidden="true" className="h-6 w-6 md:h-5 md:w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <path d={icons[label]} />
                     </svg>

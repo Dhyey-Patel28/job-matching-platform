@@ -184,7 +184,7 @@ test("delete account (candidate): data gone, employer keeps a read-only chat", a
   assert.equal(row.swipes.length, 0);
 
   const { body } = await employer.get("/api/matches");
-  assert.deepEqual(body.matches[0].otherUser, { id: candidate.id, name: "Deleted account", deleted: true });
+  assert.deepEqual(body.matches[0].otherUser, { id: candidate.id, name: "Deleted account", hiring: false, deleted: true });
   assert.equal(body.matches[0].canMessage, false);
   const chat = (await employer.get("/api/messages?matchId=" + matchId)).body;
   assert.equal(chat.canMessage, false);
@@ -384,6 +384,22 @@ test("forgot password answers the same for everyone while mail is down", async (
   for (let i = 0; i < 20 && !(await db.passwordResetToken.count({ where: { userId: user.id } })); i++)
     await new Promise((done) => setTimeout(done, 100));
   assert.equal(await db.passwordResetToken.count({ where: { userId: user.id } }), 1, "the link is still made");
+});
+
+test("pay is saved whole and shown to the other side", async () => {
+  const employer = await person("employer", "E");
+  const candidate = await person("candidate", "C");
+  const post = (pay) => employer.post("/api/my-jobs", { title: "Baker", ...pay });
+  for (const pay of [{ payMin: 20 }, { payMin: 25, payMax: 20, payPer: "hour" }, { payMin: 20, payMax: null, payPer: null }, { payMin: -1, payMax: null, payPer: "hour" }])
+    assert.equal((await post(pay)).status, 400, JSON.stringify(pay));
+  const made = await post({ payMin: 19.5, payMax: 23, payPer: "hour", schedule: "Tue to Sat" });
+  assert.equal(made.status, 201);
+  const job = (await candidate.get("/api/jobs?limit=50")).body.jobs.find((j) => j.id === made.body.job.id);
+  assert.deepEqual([job.payMin, job.payMax, job.payPer, job.schedule, job.isExample], [19.5, 23, "hour", "Tue to Sat", false]);
+  assert.equal((await employer.post("/api/my-jobs", { title: "Baker", isExample: true })).status, 400, "nobody can mark their own post");
+  await candidate.post("/api/profile", { profileMode: "candidate", candidate: { about: "Early riser", payMin: 19, payPer: "hour" } });
+  const seen = (await employer.get("/api/candidates?limit=50")).body.candidates.find((c) => c.id === candidate.id);
+  assert.deepEqual([seen.about, seen.payMin, seen.payPer], ["Early riser", 19, "hour"]);
 });
 
 test("my-jobs and profile return what is stored", async () => {
