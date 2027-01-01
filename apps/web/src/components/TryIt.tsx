@@ -9,7 +9,11 @@ export default function TryIt({ as = "candidate", className, children }: { as?: 
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => router.prefetch("/discover"), [router]);
+  useEffect(() => {
+    router.prefetch("/discover");
+    // Wakes a sleeping database now, so it is ready by the time someone chooses this.
+    fetch("/api/health").catch(() => {});
+  }, [router]);
 
   const start = async () => {
     setBusy(true);
