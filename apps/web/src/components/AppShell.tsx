@@ -20,6 +20,8 @@ export type Match = {
   id: string;
   job: { id: string; title: string };
   otherUser: { id: string; name: string; hiring: boolean };
+  /** False once the other person has deleted their account. */
+  canMessage: boolean;
   conversationId: string | null;
   lastMessage: { id: string; body: string; createdAt: string; senderId: string } | null;
   unreadCount: number;
@@ -29,6 +31,8 @@ type Session = {
   profile: Profile;
   /** The side being tried without an account, or null for a real account. */
   visiting: Side | null;
+  /** Empty while visiting. */
+  email: string;
   setProfile: (profile: Profile) => void;
   matches: Match[] | null;
   matchesError: string;
@@ -64,6 +68,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [matches, setMatches] = useState<Match[] | null>(null);
   const [matchesError, setMatchesError] = useState("");
   const [visiting, setVisiting] = useState<Side | null>(null);
+  const [email, setEmail] = useState("");
   const [switching, setSwitching] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
@@ -75,8 +80,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const load = useCallback(async () => {
     setError("");
     try {
-      const data = await api<{ profile: Profile; visiting: Side | null }>("/api/profile");
+      const data = await api<{ profile: Profile; visiting: Side | null; email: string }>("/api/profile");
       setVisiting(data.visiting);
+      setEmail(data.email);
       setProfile(data.profile);
     } catch (failure) {
       setError(explain(failure));
@@ -160,7 +166,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   ];
 
   return (
-    <SessionContext.Provider value={{ profile, visiting, setProfile, matches, matchesError, refreshMatches, explain }}>
+    <SessionContext.Provider value={{ profile, visiting, email, setProfile, matches, matchesError, refreshMatches, explain }}>
       <div className={`flex min-h-dvh flex-col ${visiting ? "[--visit:3.25rem]" : ""}`}>
         <header className="sticky top-0 z-30 border-b border-line bg-white">
           <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-4 sm:px-8">
@@ -170,12 +176,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               className="z-30 flex max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:border-t max-md:border-line max-md:bg-white max-md:pb-[env(safe-area-inset-bottom)] md:h-full"
             >
               {tabs.map(([label, href]) => {
-                const here = path === href;
+                const here = path === href || (href === "/profile" && path === "/settings");
                 return (
                   <Link
                     key={href}
                     href={href}
-                    aria-current={here ? "page" : undefined}
+                    aria-current={path === href ? "page" : here ? "true" : undefined}
                     className={`relative flex min-h-16 flex-1 flex-col items-center justify-center gap-0.5 px-4 text-xs font-semibold md:min-h-0 md:flex-row md:gap-2 md:text-[0.9375rem] ${here ? "" : "text-ink-soft hover:text-ink"}`}
                   >
                     {here && <span aria-hidden="true" className="absolute inset-x-3 top-0 h-1.5 bg-lamp max-md:rounded-b md:bottom-0 md:top-auto md:rounded-t" />}

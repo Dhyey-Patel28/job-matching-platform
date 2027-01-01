@@ -3,6 +3,7 @@ import Card, { Facts, Fit, Head, Skills, Text } from "./Card";
 
 export type Job = {
   id: string;
+  employerId?: string;
   title: string;
   company: string;
   location: string;

@@ -265,6 +265,18 @@ test("block: hides both sides everywhere, and unblock brings the chat back", asy
   }
 });
 
+test("a job card names its employer only to people who can block them", async () => {
+  const candidate = await person("candidate", "A");
+  const employer = await person("employer", "E");
+  const job = await newJob(employer);
+  const find = async (who) => (await who.get("/api/jobs?limit=50")).body.jobs.find((j) => j.id === job.id);
+  assert.equal((await find(browser())).employerId, undefined);
+  const { employerId } = await find(candidate);
+  assert.equal(employerId, employer.id);
+  assert.equal((await candidate.post("/api/blocks", { userId: employerId })).status, 200);
+  assert.equal(await find(candidate), undefined);
+});
+
 test("block before matching hides the candidate from the employer", async () => {
   const candidate = await person("candidate", "Hidden");
   const employer = await person("employer", "E");
@@ -407,7 +419,8 @@ test("my-jobs and profile return what is stored", async () => {
   const { body } = await employer.post("/api/my-jobs", { title: "No place set" });
   assert.equal(body.job.location, null);
   await employer.post("/api/profile", { profileMode: "both", candidate: { openToWork: false } });
-  const { profile } = (await employer.get("/api/profile")).body;
+  const { profile, email } = (await employer.get("/api/profile")).body;
+  assert.equal(email, (await db.user.findUniqueOrThrow({ where: { id: employer.id } })).email);
   assert.equal(profile.candidate.openToWork, false);
   assert.equal(profile.employer.isHiring, true);
   assert.equal((await employer.post("/api/profile", profile)).status, 200, "what we return can be saved back");

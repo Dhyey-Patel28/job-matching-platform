@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, type FormEvent } from "react";
 import { needsProfile, useSession, type CandidateProfile, type EmployerProfile, type Profile } from "@/components/AppShell";
@@ -70,6 +71,7 @@ function ProfileForm() {
       <form onSubmit={save} className="min-w-0 max-w-2xl">
         <h1 className="type-poster text-[clamp(2.25rem,7vw,3.75rem)]">{first ? "Tell people who you are" : "Your profile"}</h1>
         <p className="mt-4 text-lg text-ink-soft">This is what the other side sees before they decide.</p>
+        {!first && <Link href="/settings" className="mt-4 inline-flex min-h-11 items-center rounded-control border border-ink/25 bg-white px-4 text-sm font-semibold hover:border-ink">Account settings</Link>}
 
         <div className="mt-8">
           <Choice legend="What are you here for?" name="mode" value={mode} onChange={(m) => { setMode(m); touch(); }} options={[["candidate", "Finding work"], ["employer", "Hiring"], ["both", "Both"]]} />

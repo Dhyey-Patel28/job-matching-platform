@@ -16,8 +16,7 @@ Jobs and people marked **Example** are made up.
 - **Chat:** opens only after both sides like each other, with interview invites.
 - **Both sides in one account:** look for work, hire, or do both.
 - **Accounts:** email verification, password reset, and limits on sign-in attempts.
-
-Account settings, blocking and reporting work on the server and have tests. Their screens are still to come.
+- **Staying safe:** change your password, block or report someone, and delete your account.
 
 ## Built with
 
